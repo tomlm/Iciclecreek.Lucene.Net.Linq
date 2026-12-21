@@ -1,4 +1,5 @@
-﻿using System.Linq.Expressions;
+﻿using System;
+using System.Linq.Expressions;
 using Lucene.Net.Linq.Clauses.Expressions;
 using Lucene.Net.Linq.Tests.Translation.Visitors;
 using Lucene.Net.Linq.Transformation.Visitors;
@@ -41,6 +42,32 @@ namespace Lucene.Net.Linq.Tests.Transformation.Visitors
 
             Assert.That(result, Is.EqualTo(new LuceneQueryFieldExpression(typeof(string), "Name")));
         }
+
+        [Test]
+        public void TheItemByItself_AsAMethodsArgument_IsNotSupported_SayingWhy()
+        {
+            // where IsDue(r): no property of r, so no field
+            var queryRef = new QuerySourceReferenceExpression(new MainFromClause("r", typeof(Record), Expression.Constant("r")));
+            var call = Expression.Call(GetType().GetMethod(nameof(IsDue)), queryRef);
+
+            var thrown = Assert.Throws<NotSupportedException>(() => visitor.Visit(call));
+
+            Assert.That(thrown.Message, Does.Contain("'r' is used by itself"));
+        }
+
+        [Test]
+        public void APropertyVisitedBefore_IsNotTakenForTheItemByItselfAfter()
+        {
+            // where r.Name == "x" && IsDue(r): the r in IsDue is not .Name, left over from before
+            var queryRef = new QuerySourceReferenceExpression(new MainFromClause("r", typeof(Record), Expression.Constant("r")));
+            var both = Expression.AndAlso(
+                Expression.Equal(Expression.Property(queryRef, "Name"), Expression.Constant("x")),
+                Expression.Call(GetType().GetMethod(nameof(IsDue)), queryRef));
+
+            Assert.Throws<NotSupportedException>(() => visitor.Visit(both));
+        }
+
+        public static bool IsDue(Record r) => r.Name == "x";
 
         public OtherRecord Convert(Record r)
         {
