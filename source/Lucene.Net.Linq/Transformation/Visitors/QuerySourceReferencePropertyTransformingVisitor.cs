@@ -17,15 +17,33 @@ namespace Lucene.Net.Linq.Transformation.Visitors
 
         protected override Expression VisitMember(MemberExpression expression)
         {
+            // The member the query source is reached through, while inside it (Convert(r).Name: r is reached inside
+            // .Name); the one outside it again after, so a member visited earlier is never taken for a later one.
+            var outer = parent;
             parent = expression;
-            
-            var result = base.VisitMember(expression);
+            try
+            {
+                var result = base.VisitMember(expression);
 
-            return queryField ?? result;
+                return queryField ?? result;
+            }
+            finally
+            {
+                parent = outer;
+            }
         }
 
         protected override Expression VisitQuerySourceReference(QuerySourceReferenceExpression expression)
         {
+            if (parent == null)
+            {
+                // The item itself, not one of its properties: an argument to a method (IsDue(r)), say. No field names it.
+                throw new NotSupportedException(
+                    $"The query's item '{expression.ReferencedQuerySource.ItemName}' is used by itself, not through one of its properties " +
+                    "(passed to a method, say), so no field of the index names it. A search can only compare the item's properties " +
+                    "with values: write the condition with them (r.Name == \"x\").");
+            }
+
             var propertyInfo = parent.Member as PropertyInfo;
 
             if (propertyInfo == null)
