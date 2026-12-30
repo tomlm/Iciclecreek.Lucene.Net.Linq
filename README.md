@@ -299,7 +299,7 @@ at translation time with a clear message.
 
 | LINQ | Lucene equivalent |
 | --- | --- |
-| `Where(d => d.Field == value)` | `TermQuery` |
+| `Where(d => d.Field == value)` | `TermQuery`; on a tokenized field, a `PhraseQuery` when the value is several words (`"John Smith"` finds `John Smith Jr`, not `John Howard Smith`) |
 | `Where(d => d.Field != value)` | Boolean `MUST_NOT` |
 | `Where(d => d.Field.StartsWith("foo"))` | `PrefixQuery` |
 | `Where(d => d.Field.EndsWith("foo"))` | `WildcardQuery` (`*foo`) |

@@ -1,3 +1,12 @@
+# 4.8.15-beta00018: equality is a phrase
+
+**Behaviour changes (bug fixes)**
+- `x.Name == "John Smith"` on a tokenized field asks for the phrase: the words together and in order. Before, it asked for the words anywhere in the field (all or any of them, by the default operator), so it also found `Smith John` and `John Howard Smith`. `!=` excludes the phrase alone, and `Contains` on a collection field (`x.Tags.Contains("John Smith")`) is a phrase too. It is still not whole-value equality: `John Smith Jr` is found. For that, index the field `NotAnalyzed`.
+- `Name:"John Smith"` in a query string is a phrase, and `Name:"John Smith"~2` keeps its slop. Before, the quotes were ignored.
+- A value of which analysis leaves nothing (only stop words, like `"to be or not to be"`) finds nothing. Before, it threw `InvalidOperationException`.
+
+A single term, `AllowSpecialCharacters()`, `Query(...)`, `Fuzzy(...)`, `AnyField()` and keyword and numeric fields are unchanged.
+
 # 4.8.13-beta00018: similar to a vector
 
 **New**

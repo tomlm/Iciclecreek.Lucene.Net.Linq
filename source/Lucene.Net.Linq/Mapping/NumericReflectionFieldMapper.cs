@@ -275,6 +275,8 @@ namespace Lucene.Net.Linq.Mapping
             return value;
         }
 
+        internal override Query CreateEqualityQuery(string text) => null;
+
         public override Query CreateQuery(string pattern)
         {
             if (pattern == "*")

@@ -114,7 +114,7 @@ namespace Lucene.Net.Linq.Translation.Visitors
             }
             else
             {
-                query = mapping.CreateQuery(pattern);
+                query = CreateEqualityQuery(expression, mapping) ?? mapping.CreateQuery(pattern);
             }
 
             var booleanQuery = new BooleanQuery();
@@ -147,6 +147,19 @@ namespace Lucene.Net.Linq.Translation.Visitors
             queries.Push(new BooleanQuery {{query, expression.Occur}});
 
             return base.VisitLuceneRangeQueryExpression(expression);
+        }
+
+        /// <summary>
+        /// <c>x.Name == "John Smith"</c> asks for the phrase, not for both words anywhere.
+        /// <c>null</c> for any other condition, and for query syntax (<c>AllowSpecialCharacters</c>).
+        /// </summary>
+        private Query CreateEqualityQuery(LuceneQueryPredicateExpression expression, IFieldMappingInfo mapping)
+        {
+            if (expression.QueryType != QueryType.Default || expression.AllowSpecialCharacters || expression.Fuzzy.HasValue
+                || !(mapping is IEqualityQueryMapping equality))
+                return null;
+
+            return equality.CreateEqualityQuery(mapping.ConvertToQueryExpression(EvaluateExpression(expression)));
         }
 
         private string GetPattern(LuceneQueryPredicateExpression expression, IFieldMappingInfo mapping)

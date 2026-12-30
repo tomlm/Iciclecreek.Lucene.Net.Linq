@@ -49,7 +49,10 @@ namespace Lucene.Net.Linq
             try
             {
                 var codedQueryText = mapping.ConvertToQueryExpression(queryText);
-                return mapping.CreateQuery(codedQueryText);
+                // Quoted, it is a phrase, whatever the operator between terms. A slop
+                // ("a b"~2) is set by the caller, on the phrase returned here.
+                var phrase = quoted ? (mapping as IEqualityQueryMapping)?.CreateEqualityQuery(codedQueryText) : null;
+                return phrase ?? mapping.CreateQuery(codedQueryText);
             }
             catch (Exception ex)
             {
