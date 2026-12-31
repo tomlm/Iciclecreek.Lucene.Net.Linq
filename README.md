@@ -346,8 +346,14 @@ tokenizing analyzer (`StandardAnalyzer`):
 - **Before `Take` and `Skip`:** apart from `ExactMatch`, they only run in
   Lucene, so a `Where` that uses them has to come before `Take` or `Skip`,
   or it throws `NotSupportedException`. For the matches among the first
-  rows, load the keys of those rows and query again:
-  `docs.Where(d => ids.Contains(d.Id) && d.Title.AllMatch("dog"))`.
+  rows, join those rows with the matches, on a unique key. The order of the
+  first rows is kept:
+
+  ```csharp
+  var found = from first in docs.OrderBy(d => d.Title).Take(10)
+              join match in docs.Where(d => d.Title.AllMatch("dog")) on first.Id equals match.Id
+              select first;
+  ```
 
 [Exact strings](#exact-strings), [Searching text](#searching-text) and
 [Parsed string queries](#parsed-string-queries) have the details.

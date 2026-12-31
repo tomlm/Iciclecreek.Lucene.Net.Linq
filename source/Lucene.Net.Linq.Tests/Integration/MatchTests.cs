@@ -234,6 +234,19 @@ namespace Lucene.Net.Linq.Tests.Integration
         }
 
         [Test]
+        public void AmongTheFirstRows_ByAJoin_InTheirOrder()
+        {
+            Add(Enumerable.Range(0, 20).Select(i => new Doc { Id = "k" + i, Number = i, Text = i % 3 == 0 ? "hello bob" : "hello ann" }).ToArray());
+
+            int[] Among(IQueryable<Doc> rows) => (from first in rows
+                join match in Docs.Where(d => d.Text.FuzzyMatch("bobb", 1)) on first.Id equals match.Id
+                select first).ToList().Select(d => d.Number).ToArray();
+
+            Assert.That(Among(Docs.OrderByDescending(d => d.Number).Take(10)), Is.EqualTo(new[] { 18, 15, 12 }));
+            Assert.That(Among(Docs.OrderByDescending(d => d.Number).Skip(3).Take(5)), Is.EqualTo(new[] { 15, 12 }));
+        }
+
+        [Test]
         public void OnLoadedRows_ThrowsAndSaysWhy()
         {
             AddTexts(Dogs);
