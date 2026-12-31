@@ -392,6 +392,13 @@ namespace Lucene.Net.Linq.Tests.Integration
         }
 
         [Test]
+        public void QueryString_OnAnyField_StillNamesProperties()
+        {
+            AddTexts(Dogs);
+            Assert.That(Where(d => d.AnyField().Query("Text:cat")), Is.EqualTo(new[] { "big cat" }));
+        }
+
+        [Test]
         public void AsQueryableOfAQueryString_BuildsOneMapper()
         {
             using (var session = provider.OpenSession<Counted>()) session.Add(new Counted { Text = "cat" });

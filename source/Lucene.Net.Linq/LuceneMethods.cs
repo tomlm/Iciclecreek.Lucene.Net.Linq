@@ -5,7 +5,6 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Lucene.Net.Search;
-using Remotion.Linq;
 
 namespace Lucene.Net.Linq
 {

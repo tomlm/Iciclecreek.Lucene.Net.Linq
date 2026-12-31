@@ -66,6 +66,7 @@ namespace Lucene.Net.Linq.Transformation.Visitors
             }
             else if (target is LuceneQueryFieldExpression field)
             {
+                // x.AnyField(), the one field that is already translated when these methods are.
                 propertyName = field.FieldName;
             }
             else if (target is MemberExpression member && StripConvert(member.Expression) is QuerySourceReferenceExpression)
