@@ -9,9 +9,9 @@ using NUnit.Framework;
 
 namespace Lucene.Net.Linq.Tests.Integration
 {
-    /// <summary><c>==</c>, and a quoted phrase in a query string, ask for the words together and in order.</summary>
+    /// <summary><c>==</c> on a tokenized field looks for the words of the value; quoted text in a query string is a phrase.</summary>
     [TestFixture]
-    public class PhraseEqualityTests : IntegrationTestBase
+    public class EqualityTests : IntegrationTestBase
     {
         protected override Analyzer GetAnalyzer(Net.Util.LuceneVersion version)
         {
@@ -29,26 +29,41 @@ namespace Lucene.Net.Linq.Tests.Integration
 
         private static readonly string[] Together = { "John Smith", "john smith", "John Smith Jr" };
 
+        private static readonly string[] AnyWord = Together.Concat(new[] { "Smith John", "John Howard Smith", "John and Mary Smith" }).ToArray();
+
         private IQueryable<Named> Names => provider.AsQueryable<Named>();
 
         private static string[] Of(IQueryable<Named> query) => query.ToList().Select(n => n.Name).ToArray();
 
         [Test]
-        public void Equal_IsThePhrase() => Assert.That(Of(Names.Where(n => n.Name == "John Smith")), Is.EquivalentTo(Together));
+        public void Equal_IsAnyOfTheWords()
+        {
+            AddDocument(new Named { Name = "Jane Smith" });
+            Assert.That(Of(Names.Where(n => n.Name == "John Smith")), Is.EquivalentTo(AnyWord.Append("Jane Smith")));
+        }
+
+        [Test]
+        public void Equal_IsAllTheWords_WhenTheFieldSaysSo()
+        {
+            AddDocument(new Named { All = "John Smith" });
+            AddDocument(new Named { All = "Smith, John" });
+            AddDocument(new Named { All = "Jane Smith" });
+            Assert.That(Names.Where(n => n.All == "John Smith").ToList().Select(n => n.All), Is.EquivalentTo(new[] { "John Smith", "Smith, John" }));
+        }
 
         [Test]
         public void Equal_OfALocal_BesideAnotherCondition()
         {
             var name = "John Smith";
-            Assert.That(Of(Names.Where(n => n.Name == name && n.Key != "john smith")), Is.EquivalentTo(new[] { "John Smith", "John Smith Jr" }));
+            Assert.That(Of(Names.Where(n => n.Name == name && n.Key != "john smith")), Is.EquivalentTo(AnyWord.Where(n => n != "john smith")));
         }
 
         [Test]
-        public void NotEqual_ExcludesThePhraseAlone() =>
-            Assert.That(Of(Names.Where(n => n.Name != "John Smith")), Is.EquivalentTo(new[] { "Smith John", "John Howard Smith", "John and Mary Smith", "To be or not to be" }));
+        public void NotEqual_ExcludesAnyOfTheWords() =>
+            Assert.That(Of(Names.Where(n => n.Name != "John Smith")), Is.EqualTo(new[] { "To be or not to be" }));
 
         [Test]
-        public void ACollectionContains_IsThePhrase() => Assert.That(Of(Names.Where(n => n.Tags.Contains("John Smith"))), Is.EquivalentTo(Together));
+        public void ACollectionContains_IsAnyOfTheWords() => Assert.That(Of(Names.Where(n => n.Tags.Contains("John Smith"))), Is.EquivalentTo(AnyWord));
 
         [Test]
         public void AKeyword_IsItsWholeValue() => Assert.That(Of(Names.Where(n => n.Key == "John Smith")), Is.EqualTo(new[] { "John Smith" }));
@@ -60,7 +75,7 @@ namespace Lucene.Net.Linq.Tests.Integration
             AddDocument(new Named { Name = "fi and wi" });
 
             Assert.That(Of(Names.Where(n => n.Name == "howard")), Is.EqualTo(new[] { "John Howard Smith" }));
-            Assert.That(Of(Names.Where(n => n.Name == "wi-fi")), Is.EqualTo(new[] { "wi-fi password" }));
+            Assert.That(Of(Names.Where(n => n.Name == "wi-fi")), Is.EquivalentTo(new[] { "wi-fi password", "fi and wi" }));
         }
 
         [Test]
@@ -71,7 +86,7 @@ namespace Lucene.Net.Linq.Tests.Integration
         }
 
         [Test]
-        public void QuerySyntaxInAValue_IsText() => Assert.That(Of(Names.Where(n => n.Name == "\"John\" (Smith)* ")), Is.EquivalentTo(Together));
+        public void QuerySyntaxInAValue_IsText() => Assert.That(Of(Names.Where(n => n.Name == "\"John\" (Smith)* ")), Is.EquivalentTo(AnyWord));
 
         [Test]
         public void AQueryString_QuotedIsThePhrase_AndSlopIsKept()
@@ -86,6 +101,9 @@ namespace Lucene.Net.Linq.Tests.Integration
         public class Named
         {
             public string Name { get; set; }
+
+            [Field(DefaultParserOperator = Lucene.Net.QueryParsers.Classic.Operator.AND)]
+            public string All { get; set; }
 
             [Field(IndexMode.NotAnalyzed)]
             public string Key { get; set; }

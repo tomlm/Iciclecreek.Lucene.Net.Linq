@@ -7,6 +7,7 @@ using Lucene.Net.Linq.Clauses.Expressions;
 using Lucene.Net.Linq.Clauses.Visitors;
 using Lucene.Net.Linq.Mapping;
 using Lucene.Net.Linq.Search;
+using Lucene.Net.Linq.Util;
 using Lucene.Net.QueryParsers;
 using Lucene.Net.Search;
 
@@ -114,7 +115,7 @@ namespace Lucene.Net.Linq.Translation.Visitors
             }
             else
             {
-                query = CreateEqualityQuery(expression, mapping) ?? mapping.CreateQuery(pattern);
+                query = IsAnalyzedAway(expression, mapping) ? new BooleanQuery() : mapping.CreateQuery(pattern);
             }
 
             var booleanQuery = new BooleanQuery();
@@ -150,16 +151,17 @@ namespace Lucene.Net.Linq.Translation.Visitors
         }
 
         /// <summary>
-        /// <c>x.Name == "John Smith"</c> asks for the phrase, not for both words anywhere.
-        /// <c>null</c> for any other condition, and for query syntax (<c>AllowSpecialCharacters</c>).
+        /// Whether analysis leaves nothing of the value compared with (only stop words), so that no document has it.
         /// </summary>
-        private Query CreateEqualityQuery(LuceneQueryPredicateExpression expression, IFieldMappingInfo mapping)
+        private bool IsAnalyzedAway(LuceneQueryPredicateExpression expression, IFieldMappingInfo mapping)
         {
             if (expression.QueryType != QueryType.Default || expression.AllowSpecialCharacters || expression.Fuzzy.HasValue
-                || !(mapping is IEqualityQueryMapping equality))
-                return null;
+                || !(mapping is ITextSearchMapping field) || !field.IsSearchableText || field.Analyzer == null)
+                return false;
 
-            return equality.CreateEqualityQuery(mapping.ConvertToQueryExpression(EvaluateExpression(expression)));
+            var text = mapping.ConvertToQueryExpression(EvaluateExpression(expression));
+
+            return !string.IsNullOrEmpty(text) && !field.Analyzer.GetTerms(mapping.FieldName, text).Any();
         }
 
         private string GetPattern(LuceneQueryPredicateExpression expression, IFieldMappingInfo mapping)

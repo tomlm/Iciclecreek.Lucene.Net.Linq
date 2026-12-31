@@ -227,7 +227,8 @@ namespace Lucene.Net.Linq.Tests.Integration
             Assert.That(Where(d => d.Text.FuzzyMatch("biig dogg")), Is.EquivalentTo(new[] { a, b, c, e }));
             Assert.That(Where(d => d.Text.FuzzyMatch("rad dog", 1)), Is.EquivalentTo(new[] { e }));
             Assert.That(Where(d => d.Text.Query("re* OR my")), Is.EquivalentTo(new[] { b, e }));
-            Assert.That(Where(d => d.Text == "big dog"), Is.EquivalentTo(new[] { a, b }));
+            Assert.That(Where(d => d.Text == "big dog"), Is.EquivalentTo(new[] { a, b, c, e }));
+            Assert.That(Where(d => d.Stemmed == "red my"), Is.EquivalentTo(new[] { b, e }));
             Assert.That(Where(d => d.Tags.Query("other")), Has.Length.EqualTo(4));
             Assert.That(Docs.Take(4).Where(d => d.Text.ExactMatch("Big Dog")).ToList(), Has.Count.EqualTo(1));
         }

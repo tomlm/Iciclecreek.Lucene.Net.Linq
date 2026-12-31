@@ -19,7 +19,7 @@ using System.Collections.Concurrent;
 
 namespace Lucene.Net.Linq.Mapping
 {
-    public class ReflectionFieldMapper<T> : IFacetFieldMapper<T>, IDocumentFieldConverter, ITermKeyMappingInfo, IEqualityQueryMapping, ITextSearchMapping
+    public class ReflectionFieldMapper<T> : IFacetFieldMapper<T>, IDocumentFieldConverter, ITermKeyMappingInfo, ITextSearchMapping
     {
         /// <summary>
         /// Suffix of the hidden numeric doc-values field written for range
@@ -291,6 +291,10 @@ namespace Lucene.Net.Linq.Mapping
         bool ITextSearchMapping.IsSearchableText => index != IndexMode.NotIndexed
             && (propertyInfo.PropertyType == typeof(string) || typeof(IEnumerable<string>).IsAssignableFrom(propertyInfo.PropertyType));
 
+        bool ITextSearchMapping.IsNumeric => IsNumeric;
+
+        internal virtual bool IsNumeric => false;
+
         bool ITextSearchMapping.IsVerbatim => index == IndexMode.NotAnalyzed || index == IndexMode.NotAnalyzedNoNorms;
 
         bool ITextSearchMapping.IsStored => store == StoreMode.Yes;
@@ -302,20 +306,6 @@ namespace Lucene.Net.Linq.Mapping
         string ITextSearchMapping.ReadValue(IIndexableField field) => ConvertFieldValue(field) as string;
 
         Operator ITextSearchMapping.DefaultParserOperator => DefaultParseOperator;
-
-        Query IEqualityQueryMapping.CreateEqualityQuery(string text) => CreateEqualityQuery(text);
-
-        internal virtual Query CreateEqualityQuery(string text)
-        {
-            if (string.IsNullOrEmpty(text) || Analyzer == null) return null;
-
-            switch (Analyzer.GetTerms(FieldName, text).Take(2).Count())
-            {
-                case 0: return new BooleanQuery();
-                case 1: return null;
-                default: return new QueryBuilder(Analyzer).CreatePhraseQuery(FieldName, text);
-            }
-        }
 
         /// <summary>
         /// Attempt to determine if a given query pattern contains whitespace and

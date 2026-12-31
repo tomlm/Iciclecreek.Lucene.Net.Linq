@@ -12,6 +12,9 @@ namespace Lucene.Net.Linq.Mapping
         /// <summary>Whether the property is a string, or a collection of strings, that is indexed.</summary>
         bool IsSearchableText { get; }
 
+        /// <summary>Whether values are indexed as numbers, not as terms of text.</summary>
+        bool IsNumeric { get; }
+
         /// <summary>Whether values are indexed as they are, whatever the analyzer.</summary>
         bool IsVerbatim { get; }
 

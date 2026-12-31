@@ -275,7 +275,7 @@ namespace Lucene.Net.Linq.Mapping
             return value;
         }
 
-        internal override Query CreateEqualityQuery(string text) => null;
+        internal override bool IsNumeric => true;
 
         public override Query CreateQuery(string pattern)
         {

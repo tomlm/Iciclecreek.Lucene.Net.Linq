@@ -13,7 +13,7 @@ namespace Lucene.Net.Linq.Mapping
     /// and adds a companion <c>BinaryDocValuesField</c> that stores the vector embedding.
     /// The vector field is named <c>{FieldName}_vector</c>.
     /// </summary>
-    public class VectorFieldMapper<T> : IFieldMapper<T>, IVectorFieldMappingInfo, IEqualityQueryMapping, ITextSearchMapping
+    public class VectorFieldMapper<T> : IFieldMapper<T>, IVectorFieldMappingInfo, ITextSearchMapping
     {
         private readonly IFieldMapper<T> inner;
         private readonly IEmbeddingGenerator<string, Embedding<float>> embeddingGenerator;
@@ -64,8 +64,8 @@ namespace Lucene.Net.Linq.Mapping
         public string ConvertToQueryExpression(object value) => inner.ConvertToQueryExpression(value);
         public string EscapeSpecialCharacters(string str) => inner.EscapeSpecialCharacters(str);
         public Query CreateQuery(string pattern) => inner.CreateQuery(pattern);
-        Query IEqualityQueryMapping.CreateEqualityQuery(string text) => (inner as IEqualityQueryMapping)?.CreateEqualityQuery(text);
         bool ITextSearchMapping.IsSearchableText => (inner as ITextSearchMapping)?.IsSearchableText ?? false;
+        bool ITextSearchMapping.IsNumeric => (inner as ITextSearchMapping)?.IsNumeric ?? false;
         bool ITextSearchMapping.IsVerbatim => (inner as ITextSearchMapping)?.IsVerbatim ?? false;
         bool ITextSearchMapping.IsStored => (inner as ITextSearchMapping)?.IsStored ?? false;
         bool ITextSearchMapping.IsCollection => (inner as ITextSearchMapping)?.IsCollection ?? false;

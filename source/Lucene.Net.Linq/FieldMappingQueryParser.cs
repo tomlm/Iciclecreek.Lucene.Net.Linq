@@ -69,15 +69,14 @@ namespace Lucene.Net.Linq
                 var codedQueryText = mapping.ConvertToQueryExpression(queryText);
 
                 // The text is a value by now, its escapes undone, so it is analyzed and not parsed again.
-                if (mapping is ITextSearchMapping text && text.IsSearchableText)
+                // Quoted, it is a phrase, whatever the operator between terms. A slop
+                // ("a b"~2) is set by the caller, on the phrase returned here.
+                if (mapping is ITextSearchMapping text && (text.IsSearchableText || (quoted && !text.IsNumeric)))
                 {
                     return CreateTextQuery(mapping.FieldName, text, codedQueryText, quoted);
                 }
 
-                // Quoted, it is a phrase, whatever the operator between terms. A slop
-                // ("a b"~2) is set by the caller, on the phrase returned here.
-                var phrase = quoted ? (mapping as IEqualityQueryMapping)?.CreateEqualityQuery(codedQueryText) : null;
-                return phrase ?? mapping.CreateQuery(codedQueryText);
+                return mapping.CreateQuery(codedQueryText);
             }
             catch (Exception ex)
             {

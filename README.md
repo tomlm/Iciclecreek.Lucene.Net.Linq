@@ -300,7 +300,7 @@ at translation time with a clear message.
 
 | LINQ | Lucene equivalent |
 | --- | --- |
-| `Where(d => d.Field == value)` | `TermQuery`; on a tokenized field, a `PhraseQuery` when the value is several words (`"John Smith"` finds `John Smith Jr`, not `John Howard Smith`) |
+| `Where(d => d.Field == value)` | `TermQuery`; on a tokenized field, any of the words of the value (all of them with `DefaultParserOperator = Operator.AND`). For the whole value use [`ExactMatch`](#query-helpers) |
 | `Where(d => d.Field != value)` | Boolean `MUST_NOT` |
 | `Where(d => d.Field.StartsWith("foo"))` | `PrefixQuery` |
 | `Where(d => d.Field.EndsWith("foo"))` | `WildcardQuery` (`*foo`) |
@@ -335,7 +335,7 @@ tokenizing analyzer (`StandardAnalyzer`):
 | `FuzzyMatch(text, maxEdits)` | The same, with 0 to 2 edits | `d.Title.FuzzyMatch("rad dog", 1)` | D |
 | `Query(query)` | A query string in [Lucene syntax](#parsed-string-queries) | `d.Title.Query("re* OR my")` | B D |
 | `Similar(text)`, `Similar(vector)` | The nearest in meaning, on a [vector field](#vector-similarity-search) | `d.Title.Similar("a puppy")` | by similarity |
-| `==`, for comparison | The words of the value, together and in order | `d.Title == "big dog"` | A B |
+| `==`, for comparison | Any of the words, like `AnyMatch` (all of them with `DefaultParserOperator = Operator.AND`) | `d.Title == "red my"` | B D |
 
 - **On the document:** all but `ExactMatch` can be called on the document
   itself, `d.AllMatch("big dog")`, for its default search property.
@@ -355,8 +355,8 @@ tokenizing analyzer (`StandardAnalyzer`):
 ### Exact strings
 
 `==` searches the field for a text, by the field's analyzer: it ignores
-case on a default field, and on a tokenized field it finds the words
-anywhere in the value. `ExactMatch` is string equality on any field:
+case on a default field, and on a tokenized field it finds any of the
+words, anywhere in the value. `ExactMatch` is string equality on any field:
 
 ```csharp
 // "Big Dog" only; not "big dog", "my big dog" or "Big Dog!"
