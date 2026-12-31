@@ -253,7 +253,7 @@ namespace Lucene.Net.Linq.Tests.Integration
             var query = provider.CreateQueryParser<Doc>().Parse("dog");
 
             void Throws(string method, IQueryable<Doc> docs) => Assert.That(() => docs.ToList(),
-                NUnit.Framework.Throws.InstanceOf<NotSupportedException>().With.Message.StartsWith(method + " only runs in Lucene").And.Message.Contains("Take"), method);
+                NUnit.Framework.Throws.InstanceOf<NotSupportedException>().With.Message.StartsWith(method + " only runs in Lucene").And.Message.Contains("Take").And.Message.Contains("join match in"), method);
 
             Throws("AllMatch()", Docs.Take(4).Where(d => d.Text.AllMatch("dog")));
             Throws("AnyMatch()", Docs.Skip(1).Where(d => d.Number > 5 || d.Tags.AnyMatch("dog")));
