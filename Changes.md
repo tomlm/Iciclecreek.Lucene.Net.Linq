@@ -4,11 +4,13 @@
 - `AllMatch`, `AnyMatch`, `PhraseMatch`, `PhrasePrefixMatch` and `FuzzyMatch` search for plain text, on a string property, a collection of strings, or the document itself (its default search property). The field's analyzer decides what the words are, and nothing in the text is query syntax, so nothing needs escaping. See the README's *Searching text* section.
 - `ExactMatch(value)` is C# string equality, on any stored string property or collection of strings: `x.Name.ExactMatch("Big Dog")` finds `Big Dog`, and not `my big dog` or `big dog`. `==` keeps searching the field for the text. The index finds the candidates and their stored values are compared, inside the search, so counting, paging, sorting, joins, facets and `!` all see the exact matches only. On a `NotAnalyzed` field the index answers alone.
 - `Search(predicate)` is a `Where` that only Lucene runs. After `Take` or `Skip` it throws `NotSupportedException` instead of comparing loaded values.
+- `Search("Title:fox AND dog*")` adds a query string to any query, read as `AsQueryable<T>(string)` reads it.
 - `Boost(...)` can follow `Query(...)` as well as the new methods, also under `!`. Before, it threw.
 
 **Behaviour changes (bug fixes)**
 - `Query(...)` honours the field's `DefaultParserOperator` and `CaseSensitive`, and allows a leading wildcard. Before, the operator was always `OR`, wildcards were always lowercased (so `Query("Do*")` found nothing on a case-sensitive field), and `Query("*foo")` threw.
 - `Query(...)` on a property mapped to a field of another name searches that field. Before, it searched for a field with the property's name.
+- In a query string (`AsQueryable<T>(string)`, `CreateQueryParser<T>()`), a prefix, wildcard or fuzzy term on a property mapped to a field of another name searches that field. Before, `Title:fox*` searched for a field named `Title` and found nothing.
 - A collection property honours its `DefaultParserOperator`. Before, it was ignored.
 
 `==`, `!=`, `StartsWith`, `EndsWith` and `Contains` are unchanged.

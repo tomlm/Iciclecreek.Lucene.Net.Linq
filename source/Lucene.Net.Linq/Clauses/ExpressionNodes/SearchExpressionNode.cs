@@ -11,7 +11,7 @@ namespace Lucene.Net.Linq.Clauses.ExpressionNodes
     {
         public static readonly MethodInfo[] SupportedMethods =
         {
-            Lucene.Net.Linq.Util.Reflection.MethodOf(() => LuceneMethods.Search<object>(null, null))
+            Lucene.Net.Linq.Util.Reflection.MethodOf(() => LuceneMethods.Search<object>(null, (Expression<System.Func<object, bool>>) null))
         };
 
         private readonly LambdaExpression predicate;

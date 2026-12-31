@@ -214,6 +214,42 @@ namespace Lucene.Net.Linq.Tests.Integration
         }
 
         [Test]
+        public void SearchString_IsAQueryInTheChain_ByPropertyName()
+        {
+            AddTexts(Dogs);
+
+            string[] Found(string query) => Docs.Search(query).ToList().Select(d => d.Id).ToArray();
+
+            Assert.That(Found("cat"), Is.EqualTo(new[] { "big cat" }), "default search property");
+            Assert.That(Found("Text:cat OR Text:\"dog big\""), Is.EquivalentTo(new[] { "big cat", "dog big" }));
+            Assert.That(Found("Text:\"big dog\"~1"), Is.EquivalentTo(new[] { "big dog", "my big dog", "big red dog" }));
+            Assert.That(Found("Text:re*"), Is.EqualTo(new[] { "big red dog" }), "prefix");
+            Assert.That(Found("Text:c?t"), Is.EqualTo(new[] { "big cat" }), "wildcard");
+            Assert.That(Found("ret~1"), Is.EqualTo(new[] { "big red dog" }), "fuzzy");
+            Assert.That(Found("*:*"), Has.Length.EqualTo(5));
+
+            foreach (var query in new[] { "Text:cat", "Text:\"big dog\"", "Text:re*" })
+                Assert.That(Found(query), Is.EqualTo(provider.AsQueryable<Doc>(query).ToList().Select(d => d.Id)), query);
+
+            Assert.That(Docs.Where(d => d.Exact != "big dog").Search("Text:dog").OrderBy(d => d.Exact).Take(2).ToList().Select(d => d.Id), Is.EqualTo(new[] { "big red dog", "dog big" }));
+            Assert.That(Docs.Search("Text:dog").Count(d => d.Exact.StartsWith("big")), Is.EqualTo(2));
+            using (var session = provider.OpenSession<Doc>()) Assert.That(session.Query().Search("cat").Count(), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void SearchString_ThatCannotRun_Throws()
+        {
+            AddTexts("a");
+            string none = null;
+            Assert.That(() => Docs.Search(none), Throws.ArgumentException);
+            Assert.That(() => Docs.Search(""), Throws.ArgumentException);
+            Assert.That(() => Docs.Search("(a"), Throws.InstanceOf<ParseException>());
+            Assert.That(() => Docs.Search("Missing:a"), Throws.InstanceOf<ParseException>());
+            Assert.That(() => Docs.Take(1).Search("a").ToList(), Throws.InstanceOf<NotSupportedException>().With.Message.Contains("Search()"));
+            Assert.That(() => new[] { new Doc() }.AsQueryable().Search("a"), Throws.InstanceOf<NotSupportedException>());
+        }
+
+        [Test]
         public void Query_ParsesAsTheFieldIsConfigured()
         {
             AddTexts("big dog", "big cat", "Dog");

@@ -82,17 +82,34 @@ namespace Lucene.Net.Linq
 
         protected override Query GetWildcardQuery(string field, string termStr)
         {
-            return base.GetWildcardQuery(OverrideField(field), termStr);
+            return base.GetWildcardQuery(IndexedFieldName(field), termStr);
         }
 
         protected override Query GetPrefixQuery(string field, string termStr)
         {
-            return base.GetPrefixQuery(OverrideField(field), termStr);
+            return base.GetPrefixQuery(IndexedFieldName(field), termStr);
         }
 
         protected override Query GetFuzzyQuery(string field, string termStr, float minSimilarity)
         {
-            return base.GetFuzzyQuery(OverrideField(field), termStr, minSimilarity);
+            return base.GetFuzzyQuery(IndexedFieldName(field), termStr, minSimilarity);
+        }
+
+        /// <summary>
+        /// The name in the index of the property a term names. A name nothing maps (as in <c>*:*</c>) is kept.
+        /// </summary>
+        private string IndexedFieldName(string field)
+        {
+            field = OverrideField(field);
+
+            try
+            {
+                return mappingInfo.GetMappingInfo(field)?.FieldName ?? field;
+            }
+            catch (KeyNotFoundException)
+            {
+                return field;
+            }
         }
 
         private string OverrideField(string field)

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using Lucene.Net.Search;
+using Remotion.Linq;
 
 namespace Lucene.Net.Linq
 {
@@ -293,6 +294,30 @@ namespace Lucene.Net.Linq
             return source.Provider.CreateQuery<T>(
                 Expression.Call(((MethodInfo)MethodBase.GetCurrentMethod()).MakeGenericMethod(typeof(T)),
                                 source.Expression, Expression.Quote(predicate)));
+        }
+
+        /// <summary>
+        /// Filters by a query string in Lucene syntax, such as <c>"Title:fox AND Category:animals"</c>, read as
+        /// <see cref="LuceneDataProvider.AsQueryable{T}(string)"/> reads it: the name before a colon is a property's,
+        /// and words without one are looked for in the default search property. After <c>Take</c> or <c>Skip</c> it
+        /// throws <see cref="NotSupportedException"/>.
+        /// </summary>
+        /// <remarks>
+        /// The string has to be valid syntax, or this throws <see cref="Lucene.Net.QueryParsers.Classic.ParseException"/>.
+        /// For text a user typed, use <see cref="AllMatch(string, string)"/> or its siblings, which take any text.
+        /// </remarks>
+        public static IQueryable<T> Search<T>(this IQueryable<T> source, string query)
+        {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            if (string.IsNullOrEmpty(query)) throw new ArgumentException("Search() requires a non-null, non-empty query.", nameof(query));
+
+            if (!(source.Provider is QueryProviderBase provider && provider.Executor is IQueryStringParser parser))
+            {
+                throw new NotSupportedException("Search() with a query string needs a Lucene query, from LuceneDataProvider.AsQueryable or ISession.Query.");
+            }
+
+            var parsed = parser.ParseQuery(query);
+            return source.Search(i => Matches(parsed, i));
         }
 
         /// <summary>

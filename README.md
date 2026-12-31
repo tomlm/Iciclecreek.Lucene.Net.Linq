@@ -320,6 +320,7 @@ at translation time with a clear message.
 | `Where(d => d.Field.PhrasePrefixMatch("big do"))` | The same, with the last word as a prefix |
 | `Where(d => d.Field.FuzzyMatch("big dog"))` | Every word, each within 2 edits; `FuzzyMatch("big dog", 1)` sets the edits (0 to 2) |
 | `Search(d => ...)` | `Where`, but only ever run by Lucene |
+| `Search("Title:fox AND dog*")` | Parsed Lucene query, anywhere in the chain |
 | `Where(d => d.Field.Query("text*"))` | Parsed Lucene query on a specific field |
 | `Where(d => d.Query("text*"))` | Parsed Lucene query on default search property |
 | `Where(d => d.Field.Similar("text"))` | `VectorQuery` on field (KNN or cosine similarity) |
@@ -624,7 +625,7 @@ or on the value as written when the field has `DocValues`.
 ### Parsed string queries
 
 For cases where you need raw Lucene query syntax — wildcards,
-fuzzy search, boosting, range, fielded queries — there are three
+fuzzy search, boosting, range, fielded queries — there are four
 approaches, from simplest to most flexible:
 
 **One-liner** — `AsQueryable<T>(string)` parses the query against the
@@ -633,6 +634,20 @@ type's `DefaultSearchProperty` and returns a filtered `IQueryable<T>`:
 ```csharp
 var results = provider.AsQueryable<Article>("kitten* OR dog*").ToList();
 ```
+
+**In a chain** — `.Search(string)` reads the string the same way and adds
+it to any query. Fields are named by property (`Title`, not the Lucene
+field name), and words without one search the default search property:
+
+```csharp
+var results = provider.AsQueryable<Article>()
+    .Where(a => a.WordCount > 500)
+    .Search("Title:lucene AND (kitten* OR dog*)")
+    .ToList();
+```
+
+The string has to be valid query syntax, or it throws `ParseException`.
+For text a user typed, use [`AllMatch` and its siblings](#searching-text).
 
 **Inline in LINQ** — `.Query()` embeds Lucene syntax directly in a
 LINQ expression, composable with other predicates:
