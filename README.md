@@ -663,10 +663,16 @@ var results = provider.AsQueryable<Article>().Where(query).ToList();
 ### Score and boost
 
 ```csharp
-// Order by relevance — highest score first.
+// The best matches come first without any OrderBy.
 var top = documents
     .WhereParseQuery("body:lucene")
-    .OrderByDescending(d => d.Score())
+    .Take(10);
+
+// To combine relevance with another key, use OrderBy, not OrderByDescending.
+var topThenNewest = documents
+    .WhereParseQuery("body:lucene")
+    .OrderBy(d => d.Score())
+    .ThenByDescending(d => d.Published)
     .Take(10);
 
 // Per-query boost. Boost expressions can use document fields.
@@ -674,6 +680,11 @@ var boosted = documents
     .WhereParseQuery("body:lucene")
     .Boost(d => d.WordCount / 100.0f);
 ```
+
+**The direction is the reverse of what LINQ suggests:** `OrderBy(d =>
+d.Score())` puts the highest score first, and `OrderByDescending(d =>
+d.Score())` the lowest. Sorting by a `[QueryScore]` property in a query
+does the same.
 
 `Score()` is an extension on the document type, available inside
 queries even when the POCO has no `[QueryScore]` property; mark a
