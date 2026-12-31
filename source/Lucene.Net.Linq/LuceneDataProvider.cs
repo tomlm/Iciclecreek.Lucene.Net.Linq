@@ -175,9 +175,7 @@ namespace Lucene.Net.Linq
         public FieldMappingQueryParser<T> CreateQueryParser<T>()
         {
             var mapper = CreateReflectionMapper<T>();
-            var parser = new FieldMappingQueryParser<T>(version, mapper.DefaultSearchProperty, mapper);
-            parser.UseOperatorOfDefaultProperty();
-            return parser;
+            return CreateQueryParser(mapper.DefaultSearchProperty, mapper);
         }
 
         /// <summary>
@@ -194,7 +192,11 @@ namespace Lucene.Net.Linq
         /// <returns></returns>
         public FieldMappingQueryParser<T> CreateQueryParser<T>(string defaultSearchField)
         {
-            var mapper = CreateReflectionMapper<T>();
+            return CreateQueryParser(defaultSearchField, CreateReflectionMapper<T>());
+        }
+
+        private FieldMappingQueryParser<T> CreateQueryParser<T>(string defaultSearchField, IDocumentMapper<T> mapper)
+        {
             var parser = new FieldMappingQueryParser<T>(version, defaultSearchField, mapper);
             parser.UseOperatorOfDefaultProperty();
             return parser;
@@ -213,7 +215,7 @@ namespace Lucene.Net.Linq
         public IQueryable<T> AsQueryable<T>(string query) where T : new()
         {
             var mapper = CreateReflectionMapper<T>();
-            var parser = CreateQueryParser<T>();
+            var parser = CreateQueryParser(mapper.DefaultSearchProperty, mapper);
             var parsed = parser.Parse(query);
             return AsQueryable(() => new T(), mapper).Where(parsed);
         }

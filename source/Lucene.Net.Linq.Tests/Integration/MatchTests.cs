@@ -392,6 +392,15 @@ namespace Lucene.Net.Linq.Tests.Integration
         }
 
         [Test]
+        public void AsQueryableOfAQueryString_BuildsOneMapper()
+        {
+            using (var session = provider.OpenSession<Counted>()) session.Add(new Counted { Text = "cat" });
+            CountedAnalyzer.Created = 0;
+            Assert.That(provider.AsQueryable<Counted>("cat").Count(), Is.EqualTo(1));
+            Assert.That(CountedAnalyzer.Created, Is.EqualTo(1));
+        }
+
+        [Test]
         public void QueryString_UsesTheOperatorOfTheDefaultProperty()
         {
             AddTexts(Dogs);
@@ -455,6 +464,20 @@ namespace Lucene.Net.Linq.Tests.Integration
             public int Count { get; set; }
 
             public bool Flag { get; set; }
+        }
+
+        /// <summary>Counts how often a mapper is built: each builds its own.</summary>
+        public class CountedAnalyzer : PorterStemAnalyzer
+        {
+            public static int Created;
+
+            public CountedAnalyzer() : base(Net.Util.LuceneVersion.LUCENE_48) => Created++;
+        }
+
+        public class Counted
+        {
+            [Field("body", Analyzer = typeof(CountedAnalyzer), Default = true)]
+            public string Text { get; set; }
         }
 
         public class Doc
