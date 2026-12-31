@@ -15,6 +15,7 @@
 - `Query(...)` honours the field's `DefaultParserOperator` and `CaseSensitive`, and allows a leading wildcard. Before, the operator was always `OR`, wildcards were always lowercased (so `Query("Do*")` found nothing on a case-sensitive field), and `Query("*foo")` threw.
 - `Query(...)` on a property mapped to a field of another name searches that field. Before, it searched for a field with the property's name.
 - In a query string (`AsQueryable<T>(string)`, `CreateQueryParser<T>()`), a prefix, wildcard or fuzzy term on a property mapped to a field of another name searches that field. Before, `Title:fox*` searched for a field named `Title` and found nothing.
+- `Query(...)`, `Similar(...)`, `Where(Query)` and the like after `Take` or `Skip` throw `NotSupportedException`, with the reason. Before, they threw `InvalidOperationException` with "Unreachable code".
 - A collection property honours its `DefaultParserOperator`. Before, it was ignored.
 
 `==`, `!=`, `StartsWith`, `EndsWith` and `Contains` are unchanged.

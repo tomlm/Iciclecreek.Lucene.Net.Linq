@@ -344,7 +344,10 @@ tokenizing analyzer (`StandardAnalyzer`):
 - **Together:** they combine with other conditions by `&&`, `||` and `!`,
   except that `Similar` cannot be negated.
 - **Before `Take` and `Skip`:** apart from `ExactMatch`, they only run in
-  Lucene, so a `Where` that uses them has to come before `Take` or `Skip`.
+  Lucene, so a `Where` that uses them has to come before `Take` or `Skip`,
+  or it throws `NotSupportedException`. For the matches among the first
+  rows, load the keys of those rows and query again:
+  `docs.Where(d => ids.Contains(d.Id) && d.Title.AllMatch("dog"))`.
 
 [Exact strings](#exact-strings), [Searching text](#searching-text) and
 [Parsed string queries](#parsed-string-queries) have the details.

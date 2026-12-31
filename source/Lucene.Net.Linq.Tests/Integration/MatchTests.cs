@@ -229,9 +229,30 @@ namespace Lucene.Net.Linq.Tests.Integration
             Assert.That(Where(d => d.Text.Query("re* OR my")), Is.EquivalentTo(new[] { b, e }));
             Assert.That(Where(d => d.Text == "big dog"), Is.EquivalentTo(new[] { a, b }));
             Assert.That(Where(d => d.Tags.Query("other")), Has.Length.EqualTo(4));
-            Assert.That(() => Docs.Take(4).Where(d => d.Text.AllMatch("dog")).ToList(), Throws.InvalidOperationException);
-            Assert.That(() => Docs.Take(4).Where(d => d.Text.Query("dog")).ToList(), Throws.InvalidOperationException);
             Assert.That(Docs.Take(4).Where(d => d.Text.ExactMatch("Big Dog")).ToList(), Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void OnLoadedRows_ThrowsAndSaysWhy()
+        {
+            AddTexts(Dogs);
+            var query = provider.CreateQueryParser<Doc>().Parse("dog");
+
+            void Throws(string method, IQueryable<Doc> docs) => Assert.That(() => docs.ToList(),
+                NUnit.Framework.Throws.InstanceOf<NotSupportedException>().With.Message.StartsWith(method + " only runs in Lucene").And.Message.Contains("Take"), method);
+
+            Throws("AllMatch()", Docs.Take(4).Where(d => d.Text.AllMatch("dog")));
+            Throws("AnyMatch()", Docs.Skip(1).Where(d => d.Number > 5 || d.Tags.AnyMatch("dog")));
+            Throws("PhraseMatch()", Docs.Take(4).Where(d => !d.PhraseMatch("dog")));
+            Throws("PhrasePrefixMatch()", Docs.Take(4).Where(d => d.Text.PhrasePrefixMatch("dog")));
+            Throws("FuzzyMatch()", Docs.Take(4).Where(d => d.Text.FuzzyMatch("dog", 1)));
+            Throws("Query()", Docs.Take(4).Where(d => d.Text.Query("dog")));
+            Throws("Similar()", Docs.Take(4).Where(d => d.Text.Similar("dog")));
+            Throws("Where(Query)", Docs.Take(4).Where(query));
+
+            Assert.That(() => Docs.Take(4).Count(d => d.Text.AllMatch("dog")), NUnit.Framework.Throws.InstanceOf<NotSupportedException>());
+            Assert.That(() => Docs.Take(4).ToList().Where(d => d.Text.AllMatch("dog")).ToList(),
+                NUnit.Framework.Throws.InvalidOperationException.With.Message.StartsWith("AllMatch() only runs in Lucene").And.Message.Contains("ToList()"));
         }
 
         [Test]
