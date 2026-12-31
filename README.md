@@ -697,6 +697,10 @@ All three read a string the same way:
 - A term without a name is looked for in the default search property, or
   in the property `.Query()` is called on. That property's
   `DefaultParserOperator` is what stands between terms with no operator.
+- A date, enum or `Uri` property is searched for the text it is indexed as,
+  which for a `DateTime` is `yyyy-MM-ddTHH:mm:ss` in UTC unless it has a
+  `Format`: `Created:[2019 TO 2020-12-31]`, `Status:Draft`. (Not in a
+  `[NumericField]`, which is indexed as a number.)
 - A leading wildcard (`*foo`) is allowed, and wildcard, prefix and fuzzy
   terms keep their case on a case-sensitive field.
 - The string has to be valid syntax, or it throws `ParseException`. For

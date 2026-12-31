@@ -298,6 +298,56 @@ namespace Lucene.Net.Linq.Tests.Integration
             Assert.That(Found("*:*"), Has.Length.EqualTo(7));
         }
 
+        /// <summary>The ids found by a query string on <see cref="Converted"/>, the same wherever it is written.</summary>
+        private string[] FoundConverted(string query)
+        {
+            var docs = provider.AsQueryable<Converted>();
+            var found = docs.Where(d => d.Query(query)).ToList().Select(d => d.Id).OrderBy(i => i).ToArray();
+            Assert.That(provider.AsQueryable<Converted>(query).ToList().Select(d => d.Id), Is.EquivalentTo(found), "AsQueryable: " + query);
+            Assert.That(docs.Where(provider.CreateQueryParser<Converted>().Parse(query)).ToList().Select(d => d.Id), Is.EquivalentTo(found), "CreateQueryParser: " + query);
+            return found;
+        }
+
+        // The text in a query string is that in the index, not a value for the property's converter.
+        [TestCase("When:\"2020-01-02T10:30:00\"", "1")]
+        [TestCase("When:2020\\-01\\-02T10\\:30\\:00", "1")]
+        [TestCase("When:2020*", "1")]
+        [TestCase("When:[2019 TO 2020-12-31]", "1")]
+        [TestCase("When:[2020-01-02T10\\:30\\:00 TO 2020-01-02T10\\:30\\:00]", "1")]
+        [TestCase("When:{2020-01-02T10\\:30\\:00 TO *]", "2")]
+        [TestCase("When:[* TO 2022]", "1,2")]
+        [TestCase("Maybe:[2019 TO 2021]", "1")]
+        [TestCase("Maybe:\"2020-01-02T10:30:00\"", "1")]
+        [TestCase("Offset:[2019 TO 2021]", "1")]
+        [TestCase("Offset:\"2021-01-02T10:30:00\"", "2")]
+        [TestCase("AnyCase:\"2020-01-02T10:30:00\"", "1")]
+        [TestCase("AnyCase:[2020-01-02T10\\:30\\:00 TO 2020-01-02T10\\:30\\:00]", "1")]
+        [TestCase("Sizes:Small", "2")]
+        [TestCase("Size:Large", "1")]
+        [TestCase("Size:(Large OR Small)", "1,2")]
+        [TestCase("Size:[Large TO Medium]", "1")]
+        [TestCase("Link:\"http://example.com/a\"", "1")]
+        [TestCase("Link:http\\:\\/\\/example.com\\/b", "2")]
+        [TestCase("Count:5", "1")]
+        [TestCase("Flag:True", "1")]
+        [TestCase("When:[2019 TO 2022] AND NOT Size:Large", "2")]
+        public void QueryString_OnAConvertedProperty_IsTheTextInTheIndex(string query, string ids)
+        {
+            Converted Create(string id, int year, Size size, string link, int count) => new Converted
+            {
+                Id = id, When = new DateTime(year, 1, 2, 10, 30, 0, DateTimeKind.Utc), Maybe = id == "1" ? new DateTime(year, 1, 2, 10, 30, 0, DateTimeKind.Utc) : (DateTime?) null,
+                Offset = new DateTimeOffset(year, 1, 2, 10, 30, 0, TimeSpan.Zero), AnyCase = new DateTime(year, 1, 2, 10, 30, 0, DateTimeKind.Utc),
+                Size = size, Sizes = new List<Size> { Size.Medium, size }, Link = new Uri(link), Count = count, Flag = id == "1"
+            };
+
+            using (var session = provider.OpenSession<Converted>())
+            {
+                session.Add(Create("1", 2020, Size.Large, "http://example.com/a", 5), Create("2", 2021, Size.Small, "http://example.com/b", 6));
+            }
+
+            Assert.That(FoundConverted(query), Is.EqualTo(ids.Split(',')));
+        }
+
         [Test]
         public void QueryString_UsesTheOperatorOfTheDefaultProperty()
         {
@@ -335,6 +385,33 @@ namespace Lucene.Net.Linq.Tests.Integration
             Assert.That(Where(d => d.Text.Query("*og")), Is.EquivalentTo(new[] { "big dog", "Dog" }), "leading wildcard");
             Assert.That(Where(d => d.Exact.Query("Do*")), Is.EqualTo(new[] { "Dog" }), "case-sensitive");
             Assert.That(Where(d => d.Query("*at")), Is.EqualTo(new[] { "big cat" }), "default search property");
+        }
+
+        public enum Size { Small, Medium, Large }
+
+        public class Converted
+        {
+            [Field(Key = true, Default = true)]
+            public string Id { get; set; }
+
+            public DateTime When { get; set; }
+
+            public DateTime? Maybe { get; set; }
+
+            public DateTimeOffset Offset { get; set; }
+
+            [Field("any_case")]
+            public DateTime AnyCase { get; set; }
+
+            public List<Size> Sizes { get; set; }
+
+            public Size Size { get; set; }
+
+            public Uri Link { get; set; }
+
+            public int Count { get; set; }
+
+            public bool Flag { get; set; }
         }
 
         public class Doc

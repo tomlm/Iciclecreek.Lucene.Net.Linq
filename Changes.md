@@ -11,6 +11,7 @@
   - `AsQueryable<T>(string)` and `CreateQueryParser<T>()` honour the `DefaultParserOperator` of the default search property. Before, the operator was always `OR`, so where it is set to `AND` a string of several words now finds fewer documents. Set `DefaultOperator` on the parser for the old behaviour.
   - They also allow a leading wildcard (`*foo` threw), and keep the case of wildcard, prefix and fuzzy terms and regular expressions on a case-sensitive field (`Name:Do*` was lowercased).
   - An escaped or quoted value is taken as it is. Before, `AsQueryable<T>(string)` parsed it a second time, so `Name:a\:b` was read as a field `a`, and `Name:"fox*"` as a wildcard.
+  - A date, enum, `Uri` or other converted property that is neither numeric nor a string is searched for the text as it is in the index: `Published:[2019 TO 2020-12-31]`, `Status:Draft`. Before, only `Query(...)` could; `AsQueryable<T>(string)` and `CreateQueryParser<T>()` threw `ParseException`.
   - A stop word next to other words is left out. Before, `AsQueryable<T>(string)` made `the AND fox` find nothing.
 - `Query(...)` honours the field's `DefaultParserOperator` and `CaseSensitive`, and allows a leading wildcard. Before, the operator was always `OR`, wildcards were always lowercased (so `Query("Do*")` found nothing on a case-sensitive field), and `Query("*foo")` threw.
 - `Query(...)` on a property mapped to a field of another name searches that field. Before, it searched for a field with the property's name.

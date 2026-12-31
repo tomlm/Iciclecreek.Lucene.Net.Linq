@@ -66,12 +66,13 @@ namespace Lucene.Net.Linq
 
             try
             {
-                var codedQueryText = mapping.ConvertToQueryExpression(queryText);
+                var asIndexed = IsWrittenAsIndexed(mapping);
+                var codedQueryText = asIndexed ? queryText : mapping.ConvertToQueryExpression(queryText);
 
                 // The text is a value by now, its escapes undone, so it is analyzed and not parsed again.
                 // Quoted, it is a phrase, whatever the operator between terms. A slop
                 // ("a b"~2) is set by the caller, on the phrase returned here.
-                if (mapping is ITextSearchMapping text && (text.IsSearchableText || (quoted && !text.IsNumeric)))
+                if (mapping is ITextSearchMapping text && (text.IsSearchableText || asIndexed || (quoted && !text.IsNumeric)))
                 {
                     return CreateTextQuery(mapping.FieldName, text, codedQueryText, quoted);
                 }
@@ -82,6 +83,15 @@ namespace Lucene.Net.Linq
             {
                 throw new ParseException(ex.Message, ex);
             }
+        }
+
+        /// <summary>
+        /// Whether a query string holds the text in the index, as with a date, an enum or a Uri. The converter
+        /// of such a property makes that text of a value of the property's type, and cannot take text.
+        /// </summary>
+        private static bool IsWrittenAsIndexed(IFieldMappingInfo mapping)
+        {
+            return mapping is ITextSearchMapping text && text.IsConverted && !text.IsNumeric && !text.IsSearchableText;
         }
 
         private Query CreateTextQuery(string fieldName, ITextSearchMapping mapping, string text, bool quoted)
@@ -103,12 +113,18 @@ namespace Lucene.Net.Linq
         protected override Query GetRangeQuery(string field, string part1, string part2, bool startInclusive, bool endInclusive)
         {
             var mapping = AcceptIndexedFieldNames ? FindMapping(field) : GetMapping(field);
+            var asIndexed = IsWrittenAsIndexed(mapping);
 
             // A bound that analysis leaves nothing of, like the stop word in [a TO m], is compared as it is.
-            if (mapping == null || mapping is ITextSearchMapping text && text.IsSearchableText
+            if (mapping == null || mapping is ITextSearchMapping text && (text.IsSearchableText || asIndexed)
                 && (IsAnalyzedAway(mapping.FieldName, text, part1) || IsAnalyzedAway(mapping.FieldName, text, part2)))
             {
                 return WithSettingsOf(mapping, () => base.GetRangeQuery(mapping?.FieldName ?? OverrideField(field), part1, part2, startInclusive, endInclusive));
+            }
+
+            if (asIndexed)
+            {
+                return TermRangeQuery.NewStringRange(mapping.FieldName, AnalyzeBound(mapping, part1), AnalyzeBound(mapping, part2), startInclusive, endInclusive);
             }
 
             var lowerRangeType = startInclusive ? RangeType.Inclusive : RangeType.Exclusive;
@@ -121,6 +137,12 @@ namespace Lucene.Net.Linq
             {
                 throw new ParseException(ex.Message, ex);
             }
+        }
+
+        /// <summary>The bound in the case of the terms in the index, or <c>null</c> for an open end.</summary>
+        private string AnalyzeBound(IFieldMappingInfo mapping, string bound)
+        {
+            return bound == null ? null : (((ITextSearchMapping) mapping).Analyzer ?? Analyzer).Analyze(mapping.FieldName, bound);
         }
 
         private static bool IsAnalyzedAway(string fieldName, ITextSearchMapping mapping, string text)
