@@ -1,4 +1,4 @@
-# Unreleased: searching for text, and exact strings
+# 4.8.15-beta00018: searching for text, and exact strings
 
 **New**
 - `AllMatch`, `AnyMatch`, `PhraseMatch`, `PhrasePrefixMatch` and `FuzzyMatch` search for plain text, on a string property, a collection of strings, or the document itself (its default search property). The field's analyzer decides what the words are, and nothing in the text is query syntax, so nothing needs escaping. See the README's *Searching text* section.
@@ -17,17 +17,13 @@
 - In a query string (`AsQueryable<T>(string)`, `CreateQueryParser<T>()`), a prefix, wildcard or fuzzy term on a property mapped to a field of another name searches that field. Before, `Title:fox*` searched for a field named `Title` and found nothing.
 - `Query(...)`, `Similar(...)`, `Where(Query)` and the like after `Take` or `Skip` throw `NotSupportedException`, with the reason. Before, they threw `InvalidOperationException` with "Unreachable code".
 - A collection property honours its `DefaultParserOperator`. Before, it was ignored.
+- `Name:"John Smith"` in a query string is a phrase, and `Name:"John Smith"~2` keeps its slop. Before, the quotes were ignored.
+- `==` with a value of which analysis leaves nothing (only stop words, like `"to be or not to be"`) finds nothing. Before, it threw `InvalidOperationException`.
 
-`==`, `!=`, `StartsWith`, `EndsWith` and `Contains` are unchanged.
+`==`, `!=`, `StartsWith`, `EndsWith` and `Contains` are otherwise unchanged.
 
 **Dependencies**
 - `System.Text.Json` 10.0.16 on netstandard2.0 and .NET 8, in place of 10.0.13, which has known vulnerabilities. The library does not use it itself; `Microsoft.Extensions.AI.Abstractions` brings it in.
-
-# 4.8.15-beta00018: quoted text is a phrase
-
-**Behaviour changes (bug fixes)**
-- `Name:"John Smith"` in a query string is a phrase, and `Name:"John Smith"~2` keeps its slop. Before, the quotes were ignored.
-- `==` with a value of which analysis leaves nothing (only stop words, like `"to be or not to be"`) finds nothing. Before, it threw `InvalidOperationException`.
 
 # 4.8.13-beta00018: similar to a vector
 
