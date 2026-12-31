@@ -2,6 +2,7 @@ using System;
 using System.Linq.Expressions;
 using System.Reflection;
 using Lucene.Net.Linq.Clauses.Expressions;
+using Lucene.Net.Linq.Search;
 using Remotion.Linq;
 
 namespace Lucene.Net.Linq.Transformation.Visitors
@@ -20,6 +21,11 @@ namespace Lucene.Net.Linq.Transformation.Visitors
 
         protected override Expression VisitSupportedMethodCallExpression(MethodCallExpression expression)
         {
+            if (expression.Arguments[0] is LuceneQueryExpression search)
+            {
+                return new LuceneQueryExpression(search.Query.WithBoost(GetBoost(expression)));
+            }
+
             if (stage == 0)
             {
                 return VisitAsField(expression);    

@@ -1,3 +1,32 @@
+# 4.8.15-beta00018: searching for text, and exact strings
+
+**New**
+- `AllMatch`, `AnyMatch`, `PhraseMatch`, `PhrasePrefixMatch` and `FuzzyMatch` search for plain text, on a string property, a collection of strings, or the document itself (its default search property). The field's analyzer decides what the words are, and nothing in the text is query syntax, so nothing needs escaping. See the README's *Searching text* section.
+- `ExactMatch(value)` is C# string equality, on any stored string property or collection of strings: `x.Name.ExactMatch("Big Dog")` finds `Big Dog`, and not `my big dog` or `big dog`. `==` keeps searching the field for the text. The index finds the candidates and their stored values are compared, inside the search, so counting, paging, sorting, joins, facets and `!` all see the exact matches only. On a `NotAnalyzed` field the index answers alone.
+- `Boost(...)` can follow `Query(...)` as well as the new methods, also under `!`. Before, it threw.
+
+**Behaviour changes (bug fixes)**
+- A query string is read the same way wherever it is written: in `Query(...)`, `AsQueryable<T>(string)` and `CreateQueryParser<T>()`.
+  - `Query(...)` takes property names (`x.Query("Title:fox")`), and numeric fields and ranges work in it. Names of fields in the index still work there, but a property of that name comes first.
+  - `AsQueryable<T>(string)` and `CreateQueryParser<T>()` honour the `DefaultParserOperator` of the default search property. Before, the operator was always `OR`, so where it is set to `AND` a string of several words now finds fewer documents. Set `DefaultOperator` on the parser for the old behaviour.
+  - They also allow a leading wildcard (`*foo` threw), and keep the case of wildcard, prefix and fuzzy terms and regular expressions on a case-sensitive field (`Name:Do*` was lowercased).
+  - An escaped or quoted value is taken as it is. Before, `AsQueryable<T>(string)` parsed it a second time, so `Name:a\:b` was read as a field `a`, and `Name:"fox*"` as a wildcard.
+  - A date, enum, `Uri` or other converted property whose converter does not accept text is searched for the text as it is in the index: `Published:[2019 TO 2020-12-31]`, `Status:Draft`. Before, only `Query(...)` could; `AsQueryable<T>(string)` and `CreateQueryParser<T>()` threw `ParseException`.
+  - A custom converter that does accept text is applied to it, as `AsQueryable<T>(string)` always did: `Code:5` finds `0005` if the converter pads. `Query(...)` now does so too; before, it took only the text in the index.
+  - A stop word next to other words is left out. Before, `AsQueryable<T>(string)` made `the AND fox` find nothing.
+- `Query(...)` honours the field's `DefaultParserOperator` and `CaseSensitive`, and allows a leading wildcard. Before, the operator was always `OR`, wildcards were always lowercased (so `Query("Do*")` found nothing on a case-sensitive field), and `Query("*foo")` threw.
+- `Query(...)` on a property mapped to a field of another name searches that field. Before, it searched for a field with the property's name.
+- In a query string (`AsQueryable<T>(string)`, `CreateQueryParser<T>()`), a prefix, wildcard or fuzzy term on a property mapped to a field of another name searches that field. Before, `Title:fox*` searched for a field named `Title` and found nothing.
+- `Query(...)`, `Similar(...)`, `Where(Query)` and the like after `Take` or `Skip` throw `NotSupportedException`, with the reason. Before, they threw `InvalidOperationException` with "Unreachable code".
+- A collection property honours its `DefaultParserOperator`. Before, it was ignored.
+- `Name:"John Smith"` in a query string is a phrase, and `Name:"John Smith"~2` keeps its slop. Before, the quotes were ignored.
+- `==` with a value of which analysis leaves nothing (only stop words, like `"to be or not to be"`) finds nothing. Before, it threw `InvalidOperationException`.
+
+`==`, `!=`, `StartsWith`, `EndsWith` and `Contains` are otherwise unchanged.
+
+**Dependencies**
+- `System.Text.Json` 10.0.16 on netstandard2.0 and .NET 8, in place of 10.0.13, which has known vulnerabilities. The library does not use it itself; `Microsoft.Extensions.AI.Abstractions` brings it in.
+
 # 4.8.13-beta00018: similar to a vector
 
 **New**

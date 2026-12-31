@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Lucene.Net.Analysis;
 using Lucene.Net.Linq.Clauses.Expressions;
+using Lucene.Net.Linq.Mapping;
 using Lucene.Net.Linq.Transformation.Visitors;
 using Lucene.Net.Linq.Util;
 using Microsoft.Extensions.AI;
@@ -71,13 +72,15 @@ namespace Lucene.Net.Linq.Transformation
         public static void TransformQueryModel(QueryModel queryModel,
             IEmbeddingGenerator<string, Embedding<float>> embeddingGenerator,
             string defaultSearchProperty = null,
-            Analyzer analyzer = null)
+            Analyzer analyzer = null,
+            IFieldMappingInfoProvider mappings = null)
         {
             var visitors = new LuceneExpressionVisitor[]
             {
                 new SubQueryContainsVisitor(),
                 new LuceneExtensionMethodCallVisitor(),
-                new QueryMethodCallVisitor(analyzer, defaultSearchProperty),
+                new QueryMethodCallVisitor(mappings, analyzer, defaultSearchProperty),
+                new MatchMethodCallVisitor(mappings, analyzer, defaultSearchProperty),
                 new SimilarMethodCallVisitor(embeddingGenerator, defaultSearchProperty),
                 new ExternallyProvidedQueryExpressionVisitor(),
                 new QuerySourceReferencePropertyTransformingVisitor(),

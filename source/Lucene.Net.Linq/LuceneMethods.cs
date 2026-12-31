@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Lucene.Net.Search;
 
 namespace Lucene.Net.Linq
@@ -11,7 +13,14 @@ namespace Lucene.Net.Linq
     /// </summary>
     public static class LuceneMethods
     {
-        private const string UnreachableCode = "Unreachable code. This method should have been translated within a LINQ expression and not directly invoked.";
+        /// <summary>
+        /// These methods are translated to Lucene and have nothing to run in C#.
+        /// </summary>
+        private static InvalidOperationException OnlyInLucene([CallerMemberName] string method = null)
+        {
+            return new InvalidOperationException(method + "() only runs in Lucene, as part of a query from LuceneDataProvider.AsQueryable or ISession.Query. " +
+                "It cannot be called directly, or on objects already loaded, such as after ToList().");
+        }
 
         ///<summary>
         /// Expression to be used in a LINQ where clauses to search
@@ -19,7 +28,7 @@ namespace Lucene.Net.Linq
         ///</summary>
         public static string AnyField<T>(this T mappedDocument)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
         }
 
         /// <summary>
@@ -27,7 +36,7 @@ namespace Lucene.Net.Linq
         /// </summary>
         public static T Boost<T>(this T property, float boostAmount)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
         }
 
         /// <summary>
@@ -61,7 +70,7 @@ namespace Lucene.Net.Linq
         /// </summary>
         public static bool Fuzzy(this bool predicate, float similarity)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
         }
 
         /// <summary>
@@ -167,7 +176,7 @@ namespace Lucene.Net.Linq
         /// </summary>
         public static Expression Score<T>(this T mappedDocument)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
         }
 
         /// <summary>
@@ -201,7 +210,7 @@ namespace Lucene.Net.Linq
         /// <returns></returns>
         public static T AllowSpecialCharacters<T>(this T queryPattern)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
         }
 
         /// <summary>
@@ -210,11 +219,15 @@ namespace Lucene.Net.Linq
         /// Supports full Lucene query syntax including wildcards, boolean
         /// operators, phrase queries and field-specific terms.
         /// </summary>
+        /// <remarks>
+        /// The string is read as <see cref="LuceneDataProvider.AsQueryable{T}(string)"/> reads it: the name before a
+        /// colon is a property's. Here it can also be the name of a field in the index.
+        /// </remarks>
         /// <param name="obj">The mapped document (targets the default search property).</param>
         /// <param name="queryText">A Lucene query string (e.g. <c>"kitten* OR dog*"</c>).</param>
         public static bool Query<T>(this T obj, string queryText)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
         }
 
         /// <summary>
@@ -226,7 +239,7 @@ namespace Lucene.Net.Linq
         /// <param name="queryText">A Lucene query string (e.g. <c>"kitten*"</c>).</param>
         public static bool Query(this string property, string queryText)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
         }
 
         /// <summary>
@@ -240,7 +253,7 @@ namespace Lucene.Net.Linq
         /// <param name="queryText">The text to embed and search for similar documents.</param>
         public static bool Similar(this string property, string queryText)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
         }
 
         /// <summary>
@@ -252,7 +265,7 @@ namespace Lucene.Net.Linq
         /// <param name="queryText">The text to embed and search for similar documents.</param>
         public static bool Similar<T>(this T obj, string queryText)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
         }
 
         /// <summary>
@@ -265,7 +278,7 @@ namespace Lucene.Net.Linq
         /// <param name="vector">The vector to search near.</param>
         public static bool Similar(this string property, float[] vector)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
         }
 
         /// <summary>
@@ -276,12 +289,301 @@ namespace Lucene.Net.Linq
         /// <param name="vector">The vector to search near.</param>
         public static bool Similar<T>(this T obj, float[] vector)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds every word of <paramref name="text"/>, in any order.
+        /// </summary>
+        /// <remarks>
+        /// The text is analyzed as the field is, so case, stemming and stop words follow the field's
+        /// configuration. A field indexed as one term (the default, or <c>NotAnalyzed</c>) is matched as a
+        /// whole. Text that analysis leaves nothing of matches nothing; null or empty text throws.
+        /// </remarks>
+        /// <param name="property">The string property to search.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool AllMatch(this string property, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds every word of <paramref name="text"/>, in any order.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The collection property to search; its values are searched as one text.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool AllMatch(this IEnumerable<string> property, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds every word of <paramref name="text"/>, in any order.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="obj">The mapped document (searches the default search property).</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool AllMatch<T>(this T obj, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds at least one word of <paramref name="text"/>.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The string property to search.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool AnyMatch(this string property, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds at least one word of <paramref name="text"/>.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The collection property to search; its values are searched as one text.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool AnyMatch(this IEnumerable<string> property, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds at least one word of <paramref name="text"/>.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="obj">The mapped document (searches the default search property).</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool AnyMatch<T>(this T obj, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds the words of <paramref name="text"/> together and in order.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The string property to search.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool PhraseMatch(this string property, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds the words of <paramref name="text"/> together and in order.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The string property to search.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        /// <param name="slop">How many positions the words may be moved in total; 0 for the exact phrase.</param>
+        public static bool PhraseMatch(this string property, string text, int slop)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds the words of <paramref name="text"/> together and in order.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The collection property to search; its values are searched as one text.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool PhraseMatch(this IEnumerable<string> property, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds the words of <paramref name="text"/> together and in order.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The collection property to search; its values are searched as one text.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        /// <param name="slop">How many positions the words may be moved in total; 0 for the exact phrase.</param>
+        public static bool PhraseMatch(this IEnumerable<string> property, string text, int slop)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds the words of <paramref name="text"/> together and in order.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="obj">The mapped document (searches the default search property).</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool PhraseMatch<T>(this T obj, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds the words of <paramref name="text"/> together and in order.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="obj">The mapped document (searches the default search property).</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        /// <param name="slop">How many positions the words may be moved in total; 0 for the exact phrase.</param>
+        public static bool PhraseMatch<T>(this T obj, string text, int slop)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds the words of <paramref name="text"/> together and in order,
+        /// where the last one may be only the start of a word: <c>"quick bro"</c> finds <c>quick brown fox</c>.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The string property to search.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool PhrasePrefixMatch(this string property, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds the words of <paramref name="text"/> together and in order,
+        /// where the last one may be only the start of a word: <c>"quick bro"</c> finds <c>quick brown fox</c>.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The collection property to search; its values are searched as one text.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool PhrasePrefixMatch(this IEnumerable<string> property, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds the words of <paramref name="text"/> together and in order,
+        /// where the last one may be only the start of a word: <c>"quick bro"</c> finds <c>quick brown fox</c>.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="obj">The mapped document (searches the default search property).</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool PhrasePrefixMatch<T>(this T obj, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds every word of <paramref name="text"/>, in any order, each allowing for
+        /// typing errors: up to 2 edits (a character added, removed, replaced, or two swapped) unless given.
+        /// A word needs more characters than the edits it is allowed.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The string property to search.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool FuzzyMatch(this string property, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds every word of <paramref name="text"/>, in any order, each allowing for
+        /// typing errors: up to 2 edits (a character added, removed, replaced, or two swapped) unless given.
+        /// A word needs more characters than the edits it is allowed.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The string property to search.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        /// <param name="maxEdits">The edits allowed in each word: 0, 1 or 2.</param>
+        public static bool FuzzyMatch(this string property, string text, int maxEdits)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds every word of <paramref name="text"/>, in any order, each allowing for
+        /// typing errors: up to 2 edits (a character added, removed, replaced, or two swapped) unless given.
+        /// A word needs more characters than the edits it is allowed.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The collection property to search; its values are searched as one text.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool FuzzyMatch(this IEnumerable<string> property, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds every word of <paramref name="text"/>, in any order, each allowing for
+        /// typing errors: up to 2 edits (a character added, removed, replaced, or two swapped) unless given.
+        /// A word needs more characters than the edits it is allowed.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The collection property to search; its values are searched as one text.</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        /// <param name="maxEdits">The edits allowed in each word: 0, 1 or 2.</param>
+        public static bool FuzzyMatch(this IEnumerable<string> property, string text, int maxEdits)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds every word of <paramref name="text"/>, in any order, each allowing for
+        /// typing errors: up to 2 edits (a character added, removed, replaced, or two swapped) unless given.
+        /// A word needs more characters than the edits it is allowed.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="obj">The mapped document (searches the default search property).</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        public static bool FuzzyMatch<T>(this T obj, string text)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the field holds every word of <paramref name="text"/>, in any order, each allowing for
+        /// typing errors: up to 2 edits (a character added, removed, replaced, or two swapped) unless given.
+        /// A word needs more characters than the edits it is allowed.
+        /// </summary>
+        /// <remarks><inheritdoc cref="AllMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="obj">The mapped document (searches the default search property).</param>
+        /// <param name="text">Plain text. Nothing in it is query syntax, so nothing needs escaping.</param>
+        /// <param name="maxEdits">The edits allowed in each word: 0, 1 or 2.</param>
+        public static bool FuzzyMatch<T>(this T obj, string text, int maxEdits)
+        {
+            throw OnlyInLucene();
+        }
+
+        /// <summary>
+        /// Matches when the property is exactly <paramref name="value"/>: the whole string, every character,
+        /// compared by ordinal, whatever the field's analyzer. Where <c>==</c> searches the field for a text,
+        /// this is string equality.
+        /// </summary>
+        /// <remarks>
+        /// On a field indexed as written (<c>NotAnalyzed</c>, or <c>CaseSensitive</c> without an analyzer) the index
+        /// answers alone. On any other field the index finds the documents that hold every word of the value and
+        /// the stored value of each is read and compared, so the field has to be stored. A value without any word
+        /// (empty, or only stop words) means comparing every document.
+        /// </remarks>
+        /// <param name="property">The string property to compare. When it is null, it does not match.</param>
+        /// <param name="value">The value to compare with, not null. For null, use <c>== null</c>.</param>
+        public static bool ExactMatch(this string property, string value)
+        {
+            if (value == null) throw new ArgumentNullException(nameof(value));
+
+            return string.Equals(property, value, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Matches when one of the collection's values is exactly <paramref name="value"/>.
+        /// </summary>
+        /// <remarks><inheritdoc cref="ExactMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The collection property to look in. When it is null, it does not match.</param>
+        /// <param name="value">The value to look for, not null.</param>
+        public static bool ExactMatch(this IEnumerable<string> property, string value)
+        {
+            if (value == null) throw new ArgumentNullException(nameof(value));
+
+            return property != null && property.Any(item => string.Equals(item, value, StringComparison.Ordinal));
         }
 
         internal static bool Matches<T>(Query query, T item)
         {
-            throw new InvalidOperationException(UnreachableCode);
+            throw OnlyInLucene();
         }
     }
 }

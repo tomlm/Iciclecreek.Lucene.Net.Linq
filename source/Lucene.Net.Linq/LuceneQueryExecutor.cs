@@ -1156,7 +1156,7 @@ namespace Lucene.Net.Linq
 
         private LuceneQueryModel PrepareQuery(QueryModel queryModel)
         {
-            QueryModelTransformer.TransformQueryModel(queryModel, context.Settings.EmbeddingGenerator, DefaultSearchProperty, MapperAnalyzer);
+            QueryModelTransformer.TransformQueryModel(queryModel, context.Settings.EmbeddingGenerator, DefaultSearchProperty, MapperAnalyzer, this);
 
             var builder = new QueryModelTranslator(this, context);
             builder.Build(queryModel);

@@ -275,6 +275,8 @@ namespace Lucene.Net.Linq.Mapping
             return value;
         }
 
+        internal override bool IsNumeric => true;
+
         public override Query CreateQuery(string pattern)
         {
             if (pattern == "*")

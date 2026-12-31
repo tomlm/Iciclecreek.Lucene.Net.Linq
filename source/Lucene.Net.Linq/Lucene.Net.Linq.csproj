@@ -13,7 +13,7 @@
     <!-- Package metadata (moved from .nuspec) -->
     <IsPackable>true</IsPackable>
     <PackageId>Iciclecreek.Lucene.Net.Linq</PackageId>
-    <Version>4.8.14-beta00018</Version>
+    <Version>4.8.15-beta00018</Version>
     <Title>Iciclecreek.Lucene.Net.Linq</Title>
     <Authors>Chris Eldredge/Tom Laird-McConnell</Authors>
     <Owners>The Motley Fool, LLC</Owners>
@@ -46,6 +46,12 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
     <PackageReference Include="Iciclecreek.Lucene.Net.Vector" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' != 'net10.0'">
+    <!-- Not used directly: Microsoft.Extensions.AI.Abstractions asks for 10.0.13, which has known
+         vulnerabilities (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89). .NET 10 has its own. -->
+    <PackageReference Include="System.Text.Json" />
   </ItemGroup>
 
   <ItemGroup>

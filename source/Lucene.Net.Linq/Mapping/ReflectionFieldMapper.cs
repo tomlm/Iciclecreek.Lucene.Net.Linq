@@ -19,7 +19,7 @@ using System.Collections.Concurrent;
 
 namespace Lucene.Net.Linq.Mapping
 {
-    public class ReflectionFieldMapper<T> : IFacetFieldMapper<T>, IDocumentFieldConverter, ITermKeyMappingInfo
+    public class ReflectionFieldMapper<T> : IFacetFieldMapper<T>, IDocumentFieldConverter, ITermKeyMappingInfo, ITextSearchMapping
     {
         /// <summary>
         /// Suffix of the hidden numeric doc-values field written for range
@@ -287,6 +287,25 @@ namespace Lucene.Net.Linq.Mapping
 
             return queryParser.Parse(pattern);
         }
+
+        bool ITextSearchMapping.IsSearchableText => index != IndexMode.NotIndexed
+            && (propertyInfo.PropertyType == typeof(string) || typeof(IEnumerable<string>).IsAssignableFrom(propertyInfo.PropertyType));
+
+        bool ITextSearchMapping.IsNumeric => IsNumeric;
+
+        internal virtual bool IsNumeric => false;
+
+        bool ITextSearchMapping.IsVerbatim => index == IndexMode.NotAnalyzed || index == IndexMode.NotAnalyzedNoNorms;
+
+        bool ITextSearchMapping.IsStored => store == StoreMode.Yes;
+
+        bool ITextSearchMapping.IsCollection => propertyInfo.PropertyType != typeof(string);
+
+        bool ITextSearchMapping.IsConverted => converter != null;
+
+        string ITextSearchMapping.ReadValue(IIndexableField field) => ConvertFieldValue(field) as string;
+
+        Operator ITextSearchMapping.DefaultParserOperator => DefaultParseOperator;
 
         /// <summary>
         /// Attempt to determine if a given query pattern contains whitespace and

@@ -51,6 +51,7 @@ multi-targeting `netstandard2.0;net8.0;net10.0`. Highlights:
 * **Vector similarity search** via `.Similar()` with automatic embedding at index and query time
 * **Default search property** (`[Field(Default = true)]`) — one property serves as the target for both free-text `Query()` and vector `Similar()` when no field is specified
 * **Inline Lucene query syntax** via `.Query()` — embed wildcards, boolean operators, phrase queries and more directly in LINQ expressions
+* **Text search without query syntax** via `.AllMatch()`, `.AnyMatch()`, `.PhraseMatch()`, `.PhrasePrefixMatch()` and `.FuzzyMatch()`, and exact string equality via `.ExactMatch()` — see [Query helpers](#query-helpers)
 * **One-liner free-text search** via `provider.AsQueryable<T>("query string")`
 * Automatically converts PONOs to Documents and back
 * Add, delete and update documents in atomic transaction
@@ -299,7 +300,7 @@ at translation time with a clear message.
 
 | LINQ | Lucene equivalent |
 | --- | --- |
-| `Where(d => d.Field == value)` | `TermQuery` |
+| `Where(d => d.Field == value)` | `TermQuery`; on a tokenized field, any of the words of the value (all of them with `DefaultParserOperator = Operator.AND`). For the whole value use [`ExactMatch`](#query-helpers) |
 | `Where(d => d.Field != value)` | Boolean `MUST_NOT` |
 | `Where(d => d.Field.StartsWith("foo"))` | `PrefixQuery` |
 | `Where(d => d.Field.EndsWith("foo"))` | `WildcardQuery` (`*foo`) |
@@ -313,11 +314,110 @@ at translation time with a clear message.
 | `Any()` / `Any(predicate)` | `TotalHits > 0` |
 | `Count()` / `LongCount()` | `TotalHits` |
 | `Min` / `Max` | `Sort` ascending/descending + `Take(1)` |
-| `Where(d => d.Field.Query("text*"))` | Parsed Lucene query on a specific field |
-| `Where(d => d.Query("text*"))` | Parsed Lucene query on default search property |
-| `Where(d => d.Field.Similar("text"))` | `VectorQuery` on field (KNN or cosine similarity) |
-| `Where(d => d.Similar("text"))` | `VectorQuery` on default search property |
 | `Select(d => new { ... })` | Document projection (read only the fields you reference) |
+
+### Query helpers
+
+These methods go inside a `Where`, for what C# operators cannot say. The
+last column is what each finds among four titles, on a field with a
+tokenizing analyzer (`StandardAnalyzer`):
+**A** `Big Dog`, **B** `my big dog`, **C** `dog big`, **D** `big red dog`.
+
+| Helper | Finds | Example | Result |
+| --- | --- | --- | --- |
+| `ExactMatch(value)` | The whole value, as C# compares strings | `d.Title.ExactMatch("Big Dog")` | A |
+| `AllMatch(text)` | Every word, in any order | `d.Title.AllMatch("big dog")` | A B C D |
+| `AnyMatch(text)` | At least one of the words | `d.Title.AnyMatch("red my")` | B D |
+| `PhraseMatch(text)` | The words together and in order | `d.Title.PhraseMatch("big dog")` | A B |
+| `PhraseMatch(text, slop)` | The same, with up to `slop` moves of a word | `d.Title.PhraseMatch("big dog", 1)` | A B D |
+| `PhrasePrefixMatch(text)` | A phrase whose last word is unfinished | `d.Title.PhrasePrefixMatch("big do")` | A B |
+| `FuzzyMatch(text)` | Every word, each within 2 edits | `d.Title.FuzzyMatch("biig dogg")` | A B C D |
+| `FuzzyMatch(text, maxEdits)` | The same, with 0 to 2 edits | `d.Title.FuzzyMatch("rad dog", 1)` | D |
+| `Query(query)` | A query string in [Lucene syntax](#parsed-string-queries) | `d.Title.Query("re* OR my")` | B D |
+| `Similar(text)`, `Similar(vector)` | The nearest in meaning, on a [vector field](#vector-similarity-search) | `d.Title.Similar("a puppy")` | by similarity |
+| `==`, for comparison | Any of the words, like `AnyMatch` (all of them with `DefaultParserOperator = Operator.AND`) | `d.Title == "red my"` | B D |
+
+- **On the document:** all but `ExactMatch` can be called on the document
+  itself, `d.AllMatch("big dog")`, for its default search property.
+- **On collections:** the `*Match` methods, `ExactMatch` and `Query` work on
+  a collection of strings, `d.Tags.ExactMatch("C#")`.
+- **Together:** they combine with other conditions by `&&`, `||` and `!`,
+  except that `Similar` cannot be negated.
+- **Before `Take` and `Skip`:** apart from `ExactMatch`, they only run in
+  Lucene, so a `Where` that uses them has to come before `Take` or `Skip`,
+  or it throws `NotSupportedException`. For the matches among the first
+  rows, join those rows with the matches, on a unique key. The order of the
+  first rows is kept:
+
+  ```csharp
+  var found = from first in docs.OrderBy(d => d.Title).Take(10)
+              join match in docs.Where(d => d.Title.AllMatch("dog")) on first.Id equals match.Id
+              select first;
+  ```
+
+[Exact strings](#exact-strings), [Searching text](#searching-text) and
+[Parsed string queries](#parsed-string-queries) have the details.
+
+### Exact strings
+
+`==` searches the field for a text, by the field's analyzer: it ignores
+case on a default field, and on a tokenized field it finds any of the
+words, anywhere in the value. `ExactMatch` is string equality on any field:
+
+```csharp
+// "Big Dog" only; not "big dog", "my big dog" or "Big Dog!"
+var found = articles.Where(a => a.Title.ExactMatch("Big Dog")).ToList();
+
+// One of the values is exactly this
+var tagged = articles.Where(a => a.Tags.ExactMatch("C#")).ToList();
+```
+
+- On a field indexed as written (`NotAnalyzed`, or `CaseSensitive`
+  without an analyzer) it is a `TermQuery`. For a property that is mostly
+  compared exactly, this is the fastest mapping.
+- On any other field the index finds the documents that hold every word
+  of the value, and the stored value of each is read and compared. This
+  happens inside the search, so `Count`, `Skip`, `Take`, `OrderBy`, joins,
+  facets and `!` see the exact matches only. The field has to be stored,
+  or it throws `NotSupportedException`.
+- When the index has no word of the value (it is empty, or only stop
+  words), or the property has a converter, the stored value of every
+  document is compared, and a warning is logged. That is slow on a large
+  index.
+- A null property does not match. A null value throws
+  `ArgumentNullException`; use `== null` for that.
+
+### Searching text
+
+The `*Match` methods search for plain text. Use them for what a user
+typed: nothing in the text is query syntax, so nothing has to be escaped.
+
+```csharp
+var found = provider.AsQueryable<Article>()
+    .Where(a => a.Title.AllMatch("big dog") && !a.Tags.AnyMatch("archived draft"))
+    .ToList();
+```
+
+- They work on a string property, on a collection of strings, and on the
+  document itself (`a.AllMatch("big dog")`), which searches the default
+  search property.
+- The text is analyzed as the field is, so case, stemming and stop words
+  follow the field's configuration. A default or `NotAnalyzed` field is
+  indexed as one term and is matched as a whole: `AllMatch("dog")` does
+  not find `big dog` there. Give the field a tokenizing analyzer such as
+  `StandardAnalyzer` to search for words.
+- Text that analysis leaves nothing of (only stop words) matches nothing.
+  Null or empty text throws `ArgumentException`.
+- They combine with `&&`, `||`, `!` and `Boost`:
+  `a.Title.AllMatch("dog").Boost(2f) || a.Body.AllMatch("dog")`.
+- The values of a collection are searched as one text, so `AllMatch` can
+  find its words in different values, and a phrase can run from one value
+  into the next.
+- `FuzzyMatch` compares the indexed terms, and a word needs more
+  characters than the edits it is allowed. It finds every word within the
+  edits, and ranks closer ones first; words beyond the 1024 closest are
+  found, but not ranked. `PhrasePrefixMatch` looks up every indexed word
+  with the prefix, so a one-letter prefix is slow on a large index.
 
 ### Collection Contains ("IN" queries)
 
@@ -571,6 +671,11 @@ var results = provider.AsQueryable<Article>()
     .Where(a => a.Query("kitten* OR dog*") && a.WordCount > 500)
     .ToList();
 
+// Naming the properties
+var results = provider.AsQueryable<Article>()
+    .Where(a => a.Query("Title:lucene AND WordCount:[500 TO *]"))
+    .ToList();
+
 // Against a specific property
 var results = provider.AsQueryable<Article>()
     .Where(a => a.Title.Query("lucene~0.8") && a.Category == "tech")
@@ -581,24 +686,53 @@ var results = provider.AsQueryable<Article>()
 
 ```csharp
 var parser = provider.CreateQueryParser<Article>();
-var query = parser.Parse("title:foo* AND year:[2020 TO 2024]");
+var query = parser.Parse("Title:foo* AND WordCount:[500 TO 2000]");
 var results = provider.AsQueryable<Article>().Where(query).ToList();
 ```
+
+All three read a string the same way:
+
+- Fields are named by property, as written in C# (`Title`, not `title` or
+  the name of the field in the index). Inside `.Query()` the name of a
+  field in the index works too.
+- A term without a name is looked for in the default search property, or
+  in the property `.Query()` is called on. That property's
+  `DefaultParserOperator` is what stands between terms with no operator.
+- A date, enum or `Uri` property is searched for the text it is indexed as,
+  which for a `DateTime` is `yyyy-MM-ddTHH:mm:ss` in UTC unless it has a
+  `Format`: `Created:[2019 TO 2020-12-31]`, `Status:Draft`. (Not in a
+  `[NumericField]`, which is indexed as a number.) If the property has a
+  custom converter that accepts text, the converter is applied first.
+- A leading wildcard (`*foo`) is allowed, and wildcard, prefix and fuzzy
+  terms keep their case on a case-sensitive field.
+- The string has to be valid syntax, or it throws `ParseException`. For
+  text a user typed, use [`AllMatch` and its siblings](#searching-text).
 
 ### Score and boost
 
 ```csharp
-// Order by relevance — highest score first.
+// The best matches come first without any OrderBy.
 var top = documents
-    .WhereParseQuery("body:lucene")
-    .OrderByDescending(d => d.Score())
+    .Where(d => d.Body.Query("lucene"))
+    .Take(10);
+
+// To combine relevance with another key, use OrderBy, not OrderByDescending.
+var topThenNewest = documents
+    .Where(d => d.Body.Query("lucene"))
+    .OrderBy(d => d.Score())
+    .ThenByDescending(d => d.Published)
     .Take(10);
 
 // Per-query boost. Boost expressions can use document fields.
 var boosted = documents
-    .WhereParseQuery("body:lucene")
+    .Where(d => d.Body.Query("lucene"))
     .Boost(d => d.WordCount / 100.0f);
 ```
+
+**The direction is the reverse of what LINQ suggests:** `OrderBy(d =>
+d.Score())` puts the highest score first, and `OrderByDescending(d =>
+d.Score())` the lowest. Sorting by a `[QueryScore]` property in a query
+does the same.
 
 `Score()` is an extension on the document type, available inside
 queries even when the POCO has no `[QueryScore]` property; mark a

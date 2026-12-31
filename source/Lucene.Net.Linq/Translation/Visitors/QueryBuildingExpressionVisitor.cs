@@ -7,6 +7,7 @@ using Lucene.Net.Linq.Clauses.Expressions;
 using Lucene.Net.Linq.Clauses.Visitors;
 using Lucene.Net.Linq.Mapping;
 using Lucene.Net.Linq.Search;
+using Lucene.Net.Linq.Util;
 using Lucene.Net.QueryParsers;
 using Lucene.Net.Search;
 
@@ -114,7 +115,7 @@ namespace Lucene.Net.Linq.Translation.Visitors
             }
             else
             {
-                query = mapping.CreateQuery(pattern);
+                query = IsAnalyzedAway(expression, mapping) ? new BooleanQuery() : mapping.CreateQuery(pattern);
             }
 
             var booleanQuery = new BooleanQuery();
@@ -147,6 +148,20 @@ namespace Lucene.Net.Linq.Translation.Visitors
             queries.Push(new BooleanQuery {{query, expression.Occur}});
 
             return base.VisitLuceneRangeQueryExpression(expression);
+        }
+
+        /// <summary>
+        /// Whether analysis leaves nothing of the value compared with (only stop words), so that no document has it.
+        /// </summary>
+        private bool IsAnalyzedAway(LuceneQueryPredicateExpression expression, IFieldMappingInfo mapping)
+        {
+            if (expression.QueryType != QueryType.Default || expression.AllowSpecialCharacters || expression.Fuzzy.HasValue
+                || !(mapping is ITextSearchMapping field) || !field.IsSearchableText || field.Analyzer == null)
+                return false;
+
+            var text = mapping.ConvertToQueryExpression(EvaluateExpression(expression));
+
+            return !string.IsNullOrEmpty(text) && !field.Analyzer.GetTerms(mapping.FieldName, text).Any();
         }
 
         private string GetPattern(LuceneQueryPredicateExpression expression, IFieldMappingInfo mapping)

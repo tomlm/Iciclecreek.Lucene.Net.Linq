@@ -381,6 +381,25 @@ namespace Lucene.Net.Linq.Translation
                 return value;
             }
 
+            protected override Expression VisitMethodCall(MethodCallExpression expression)
+            {
+                var method = expression.Method;
+
+                if (method.DeclaringType == typeof(LuceneMethods) && method.Name != nameof(LuceneMethods.ExactMatch))
+                {
+                    var name = method.Name == nameof(LuceneMethods.Matches) ? "Where(Query)" : method.Name + "()";
+
+                    throw new NotSupportedException(
+                        name + " only runs in Lucene, and here it would be applied to rows already loaded: it comes after Take, Skip or " +
+                        "another operator that needs them, or reads more than one joined source. Putting it before that operator is supported, " +
+                        "and gives a different result: the first matches, instead of the matches among the first rows. For those, join the first rows " +
+                        "with the matches on a unique key: from first in docs.Take(10) join match in docs.Where(...) on first.Id equals match.Id select first. " +
+                        "In: " + expression);
+                }
+
+                return base.VisitMethodCall(expression);
+            }
+
             protected override Expression VisitSubQuery(SubQueryExpression expression)
             {
                 var model = expression.QueryModel;
