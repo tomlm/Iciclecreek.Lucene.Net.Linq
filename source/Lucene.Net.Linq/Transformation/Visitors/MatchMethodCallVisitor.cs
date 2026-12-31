@@ -184,15 +184,24 @@ namespace Lucene.Net.Linq.Transformation.Visitors
 
             foreach (var position in AnalyzedPosition.Analyze(analyzer, field, text))
             {
-                var any = new BooleanQuery(true);
+                // A FuzzyQuery scores closer words higher, but searches for a limited number of words, the closest ones,
+                // and would miss the documents of the others silently. So it only ranks, and a filter, which has no
+                // such limit and no score, decides what is found.
+                var found = new BooleanQuery(true);
+                var ranked = new BooleanQuery(true) { { found, Occur.MUST } };
 
                 foreach (var term in position.Terms)
                 {
-                    // By default only the 50 closest words of the index are searched for, which would miss documents silently.
-                    any.Add(new FuzzyQuery(new Term(field, term), maxEdits, 0, BooleanQuery.MaxClauseCount, true), Occur.SHOULD);
+                    found.Add(new FuzzyQuery(new Term(field, term), maxEdits)
+                    {
+                        MultiTermRewriteMethod = MultiTermQuery.CONSTANT_SCORE_FILTER_REWRITE,
+                        Boost = 0f
+                    }, Occur.SHOULD);
+
+                    ranked.Add(new FuzzyQuery(new Term(field, term), maxEdits, 0, BooleanQuery.MaxClauseCount, true), Occur.SHOULD);
                 }
 
-                all.Add(any, Occur.MUST);
+                all.Add(ranked, Occur.MUST);
             }
 
             return all.Clauses.Count == 0 ? null : all;

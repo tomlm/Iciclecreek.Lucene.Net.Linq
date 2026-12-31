@@ -414,9 +414,10 @@ var found = provider.AsQueryable<Article>()
   find its words in different values, and a phrase can run from one value
   into the next.
 - `FuzzyMatch` compares the indexed terms, and a word needs more
-  characters than the edits it is allowed. `PhrasePrefixMatch` looks up
-  every indexed word with the prefix, so a one-letter prefix is slow on a
-  large index.
+  characters than the edits it is allowed. It finds every word within the
+  edits, and ranks closer ones first; words beyond the 1024 closest are
+  found, but not ranked. `PhrasePrefixMatch` looks up every indexed word
+  with the prefix, so a one-letter prefix is slow on a large index.
 
 ### Collection Contains ("IN" queries)
 

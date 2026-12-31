@@ -100,6 +100,49 @@ namespace Lucene.Net.Linq.Tests.Integration
             Assert.That(Docs.Count(d => d.Text.FuzzyMatch("wordxx")), Is.EqualTo(100));
         }
 
+        /// <summary>1296 words, more than a FuzzyQuery searches for: "word" and two characters.</summary>
+        private static string[] ManyWords()
+        {
+            const string characters = "abcdefghijklmnopqrstuvwxyz0123456789";
+            return characters.SelectMany(a => characters.Select(b => "word" + a + b)).ToArray();
+        }
+
+        [Test]
+        public void FuzzyMatch_FindsMoreWordsThanAreRanked()
+        {
+            AddTexts(ManyWords());
+            Add(new Doc { Id = "unrelated", Text = "unrelated", Words = new[] { "unrelated" } });
+
+            Assert.That(Where(d => d.Text.FuzzyMatch("word__")), Has.Length.EqualTo(1296));
+            Assert.That(Where(d => d.Text.FuzzyMatch("word__ wrd__")), Has.Length.EqualTo(0), "wrd__ is 3 edits away");
+            Assert.That(Where(d => d.Text.FuzzyMatch("word__ word--")), Has.Length.EqualTo(1296), "several words");
+            Assert.That(Where(d => d.Words.FuzzyMatch("word__")), Has.Length.EqualTo(1296), "a collection");
+            Assert.That(Where(d => d.FuzzyMatch("word__")), Has.Length.EqualTo(1296), "the document");
+            Assert.That(Where(d => !d.Text.FuzzyMatch("word__")), Is.EqualTo(new[] { "unrelated" }));
+            Assert.That(Where(d => d.Text.FuzzyMatch("word__") && d.Exact != "wordaa"), Has.Length.EqualTo(1295));
+            Assert.That(Where(d => d.Text.FuzzyMatch("word__") || d.Text.AllMatch("unrelated")), Has.Length.EqualTo(1297));
+            Assert.That(Where(d => d.Text.FuzzyMatch("word__").Boost(3f)), Has.Length.EqualTo(1296));
+            Assert.That(Where(d => d.Text.Boost(3f).FuzzyMatch("word__")), Has.Length.EqualTo(1296));
+        }
+
+        [Test]
+        public void FuzzyMatch_RanksCloserWordsFirst()
+        {
+            // The closest are added last, so that the order is not that of the index.
+            AddTexts(ManyWords().Where(w => w != "word99").Concat(new[] { "word99" }).ToArray());
+
+            int Edits(string word) => (word[4] == '9' ? 0 : 1) + (word[5] == '9' ? 0 : 1);
+
+            var found = Docs.Where(d => d.Text.FuzzyMatch("word99")).ToList().Select(d => Edits(d.Id)).ToArray();
+
+            Assert.That(found, Has.Length.EqualTo(1296));
+            Assert.That(found.Take(72), Is.EqualTo(new[] { 0 }.Concat(Enumerable.Repeat(1, 70)).Concat(new[] { 2 })));
+            Assert.That(found, Is.Ordered);
+
+            Assert.That(Docs.Where(d => d.Text.FuzzyMatch("word99").Boost(2f)).First().Id, Is.EqualTo("word99"));
+            Assert.That(Docs.Where(d => d.Text.FuzzyMatch("word99") || d.Text.FuzzyMatch("wordaa").Boost(5f)).First().Id, Is.EqualTo("wordaa"));
+        }
+
         [Test]
         public void OnlyTheFieldsAnalyzerDecides_CaseStemsAndStopWords()
         {
