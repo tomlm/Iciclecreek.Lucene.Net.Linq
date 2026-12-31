@@ -12,6 +12,9 @@
 
 `==`, `!=`, `StartsWith`, `EndsWith` and `Contains` are unchanged.
 
+**Dependencies**
+- `System.Text.Json` 10.0.16 on netstandard2.0 and .NET 8, in place of 10.0.13, which has known vulnerabilities. The library does not use it itself; `Microsoft.Extensions.AI.Abstractions` brings it in.
+
 # 4.8.15-beta00018: equality is a phrase
 
 **Behaviour changes (bug fixes)**

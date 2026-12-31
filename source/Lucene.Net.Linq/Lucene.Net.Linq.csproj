@@ -48,6 +48,12 @@
     <PackageReference Include="Iciclecreek.Lucene.Net.Vector" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetFramework)' != 'net10.0'">
+    <!-- Not used directly: Microsoft.Extensions.AI.Abstractions asks for 10.0.13, which has known
+         vulnerabilities (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89). .NET 10 has its own. -->
+    <PackageReference Include="System.Text.Json" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Lucene.Net.Linq.Tests" />
     <!-- Required so Castle DynamicProxy (used by NSubstitute) can subclass
