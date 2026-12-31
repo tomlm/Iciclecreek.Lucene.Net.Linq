@@ -13,7 +13,7 @@ namespace Lucene.Net.Linq.Mapping
     /// and adds a companion <c>BinaryDocValuesField</c> that stores the vector embedding.
     /// The vector field is named <c>{FieldName}_vector</c>.
     /// </summary>
-    public class VectorFieldMapper<T> : IFieldMapper<T>, IVectorFieldMappingInfo, IEqualityQueryMapping
+    public class VectorFieldMapper<T> : IFieldMapper<T>, IVectorFieldMappingInfo, IEqualityQueryMapping, ITextSearchMapping
     {
         private readonly IFieldMapper<T> inner;
         private readonly IEmbeddingGenerator<string, Embedding<float>> embeddingGenerator;
@@ -65,6 +65,10 @@ namespace Lucene.Net.Linq.Mapping
         public string EscapeSpecialCharacters(string str) => inner.EscapeSpecialCharacters(str);
         public Query CreateQuery(string pattern) => inner.CreateQuery(pattern);
         Query IEqualityQueryMapping.CreateEqualityQuery(string text) => (inner as IEqualityQueryMapping)?.CreateEqualityQuery(text);
+        bool ITextSearchMapping.IsSearchableText => (inner as ITextSearchMapping)?.IsSearchableText ?? false;
+        bool ITextSearchMapping.IsVerbatim => (inner as ITextSearchMapping)?.IsVerbatim ?? false;
+        bool ITextSearchMapping.CaseSensitive => (inner as ITextSearchMapping)?.CaseSensitive ?? false;
+        Lucene.Net.QueryParsers.Classic.Operator ITextSearchMapping.DefaultParserOperator => (inner as ITextSearchMapping)?.DefaultParserOperator ?? Lucene.Net.QueryParsers.Classic.Operator.OR;
         public Query CreateRangeQuery(object lowerBound, object upperBound, RangeType lowerRange, RangeType upperRange)
             => inner.CreateRangeQuery(lowerBound, upperBound, lowerRange, upperRange);
         public SortField CreateSortField(bool reverse) => inner.CreateSortField(reverse);

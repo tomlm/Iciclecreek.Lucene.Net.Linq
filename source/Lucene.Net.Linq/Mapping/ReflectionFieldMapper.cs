@@ -19,7 +19,7 @@ using System.Collections.Concurrent;
 
 namespace Lucene.Net.Linq.Mapping
 {
-    public class ReflectionFieldMapper<T> : IFacetFieldMapper<T>, IDocumentFieldConverter, ITermKeyMappingInfo, IEqualityQueryMapping
+    public class ReflectionFieldMapper<T> : IFacetFieldMapper<T>, IDocumentFieldConverter, ITermKeyMappingInfo, IEqualityQueryMapping, ITextSearchMapping
     {
         /// <summary>
         /// Suffix of the hidden numeric doc-values field written for range
@@ -287,6 +287,13 @@ namespace Lucene.Net.Linq.Mapping
 
             return queryParser.Parse(pattern);
         }
+
+        bool ITextSearchMapping.IsSearchableText => index != IndexMode.NotIndexed
+            && (propertyInfo.PropertyType == typeof(string) || typeof(IEnumerable<string>).IsAssignableFrom(propertyInfo.PropertyType));
+
+        bool ITextSearchMapping.IsVerbatim => index == IndexMode.NotAnalyzed || index == IndexMode.NotAnalyzedNoNorms;
+
+        Operator ITextSearchMapping.DefaultParserOperator => DefaultParseOperator;
 
         Query IEqualityQueryMapping.CreateEqualityQuery(string text) => CreateEqualityQuery(text);
 

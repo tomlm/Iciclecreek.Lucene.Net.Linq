@@ -1,0 +1,252 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Linq.Expressions;
+using Lucene.Net.Analysis.Standard;
+using Lucene.Net.Linq.Mapping;
+using Lucene.Net.QueryParsers.Classic;
+using Lucene.Net.Store;
+using NUnit.Framework;
+
+namespace Lucene.Net.Linq.Tests.Integration
+{
+    /// <summary>The <c>*Match</c> operators, <c>Search</c>, and the settings <c>Query</c> parses with.</summary>
+    [TestFixture]
+    public class MatchTests
+    {
+        private LuceneDataProvider provider;
+
+        [SetUp]
+        public void SetUp() => provider = new LuceneDataProvider(new RAMDirectory(), Net.Util.LuceneVersion.LUCENE_48);
+
+        [TearDown]
+        public void TearDown() => provider.Dispose();
+
+        private void Add(params Doc[] docs)
+        {
+            using (var session = provider.OpenSession<Doc>()) session.Add(docs);
+        }
+
+        /// <summary>Documents whose id and every text field are the given text.</summary>
+        private void AddTexts(params string[] texts) => Add(texts.Select(t => new Doc
+        {
+            Id = t, Text = t, Stemmed = t, Default = t, Exact = t, Tags = new List<string> { "other", t }, Words = new[] { t }
+        }).ToArray());
+
+        private IQueryable<Doc> Docs => provider.AsQueryable<Doc>();
+
+        private string[] Where(Expression<Func<Doc, bool>> predicate)
+        {
+            var found = Docs.Where(predicate).ToList().Select(d => d.Id).OrderBy(i => i, StringComparer.Ordinal).ToArray();
+            Assert.That(Docs.Search(predicate).ToList().Select(d => d.Id), Is.EquivalentTo(found), "Search");
+            Assert.That(Docs.Count(predicate), Is.EqualTo(found.Length), "Count");
+            return found;
+        }
+
+        private static readonly string[] Dogs = { "big dog", "dog big", "my big dog", "big red dog", "big cat" };
+
+        [Test]
+        public void AllMatch_IsEveryWordInAnyOrder()
+        {
+            AddTexts(Dogs);
+            Assert.That(Where(d => d.Text.AllMatch("DOG big")), Is.EquivalentTo(new[] { "big dog", "dog big", "my big dog", "big red dog" }));
+        }
+
+        [Test]
+        public void AnyMatch_IsAtLeastOneWord()
+        {
+            AddTexts(Dogs);
+            Assert.That(Where(d => d.Text.AnyMatch("red cat")), Is.EquivalentTo(new[] { "big red dog", "big cat" }));
+        }
+
+        [Test]
+        public void PhraseMatch_IsTogetherAndInOrder_WithinTheSlop()
+        {
+            AddTexts(Dogs);
+            Assert.That(Where(d => d.Text.PhraseMatch("big dog")), Is.EquivalentTo(new[] { "big dog", "my big dog" }));
+            Assert.That(Where(d => d.Text.PhraseMatch("big dog", 1)), Is.EquivalentTo(new[] { "big dog", "my big dog", "big red dog" }));
+        }
+
+        [Test]
+        public void PhrasePrefixMatch_TakesTheLastWordAsAPrefix()
+        {
+            AddTexts("quick brown fox", "quick broken fox", "quick red bro", "bro quick", "quick", "quicker");
+            Assert.That(Where(d => d.Text.PhrasePrefixMatch("quick bro")), Is.EquivalentTo(new[] { "quick brown fox", "quick broken fox" }));
+            Assert.That(Where(d => d.Text.PhrasePrefixMatch("quicke")), Is.EqualTo(new[] { "quicker" }));
+            Assert.That(Where(d => d.Text.PhrasePrefixMatch("quick zz")), Is.Empty);
+            Assert.That(Where(d => !d.Text.PhrasePrefixMatch("quick zz")), Has.Length.EqualTo(6));
+        }
+
+        [Test]
+        public void PhrasePrefixMatch_ExpandsToEveryWord()
+        {
+            AddTexts(Enumerable.Range(0, 1500).Select(i => "go w" + i).ToArray());
+            Assert.That(Docs.Count(d => d.Text.PhrasePrefixMatch("go w")), Is.EqualTo(1500));
+        }
+
+        [Test]
+        public void FuzzyMatch_AllowsEditsInEachWord()
+        {
+            AddTexts("john smith", "jon smyth", "jhon smith", "jane smith");
+            Assert.That(Where(d => d.Text.FuzzyMatch("john smith", 0)), Is.EqualTo(new[] { "john smith" }));
+            Assert.That(Where(d => d.Text.FuzzyMatch("john smith", 1)), Is.EquivalentTo(new[] { "john smith", "jon smyth", "jhon smith" }));
+            Assert.That(Where(d => d.Text.FuzzyMatch("smithers")), Is.Empty);
+            Assert.That(Where(d => d.Text.FuzzyMatch("smithe")), Has.Length.EqualTo(4));
+        }
+
+        [Test]
+        public void FuzzyMatch_IsNotLimitedToTheClosestWords()
+        {
+            AddTexts(Enumerable.Range(0, 100).Select(i => "word" + i.ToString("00")).ToArray());
+            Assert.That(Docs.Count(d => d.Text.FuzzyMatch("wordxx")), Is.EqualTo(100));
+        }
+
+        [Test]
+        public void OnlyTheFieldsAnalyzerDecides_CaseStemsAndStopWords()
+        {
+            AddTexts("The Running Dogs");
+            Assert.That(Where(d => d.Stemmed.AllMatch("dog run the")), Has.Length.EqualTo(1));
+            Assert.That(Where(d => d.Text.AllMatch("run")), Is.Empty, "not stemmed");
+            Assert.That(Where(d => d.Default.AllMatch("the running dogs")), Has.Length.EqualTo(1), "one term, any case");
+            Assert.That(Where(d => d.Default.AllMatch("running")), Is.Empty);
+            Assert.That(Where(d => d.Default.PhrasePrefixMatch("the run")), Has.Length.EqualTo(1));
+            Assert.That(Where(d => d.Exact.AllMatch("The Running Dogs")), Has.Length.EqualTo(1));
+            Assert.That(Where(d => d.Exact.AllMatch("the running dogs")), Is.Empty);
+        }
+
+        [Test]
+        public void TextWithoutTerms_MatchesNothing_AndItsNegationEverything()
+        {
+            AddTexts("the", "a dog");
+            Assert.That(Where(d => d.Text.AllMatch("the")), Is.Empty);
+            Assert.That(Where(d => d.Text.AnyMatch("the")), Is.Empty);
+            Assert.That(Where(d => d.Text.PhraseMatch("the")), Is.Empty);
+            Assert.That(Where(d => d.Text.PhrasePrefixMatch("the")), Is.Empty);
+            Assert.That(Where(d => d.Text.FuzzyMatch("the")), Is.Empty);
+            Assert.That(Where(d => !d.Text.AllMatch("the")), Has.Length.EqualTo(2));
+            Assert.That(Where(d => d.Text.AllMatch("the") || d.Text.AllMatch("dog")), Is.EqualTo(new[] { "a dog" }));
+            Assert.That(Where(d => d.Text.AllMatch("the") && d.Text.AllMatch("dog")), Is.Empty);
+            Assert.That(Where(d => d.Text.AllMatch("the").Boost(2f)), Is.Empty);
+        }
+
+        [TestCase(@"c:\temp\new file.txt")]
+        [TestCase("what? *all* of \"it\"")]
+        [TestCase("(a AND b) OR +c -d ~2 ^3 [x TO y] {z} !")]
+        [TestCase("field:value")]
+        public void NothingInTheTextIsSyntax(string text)
+        {
+            AddTexts(text, "unrelated");
+            Assert.That(Where(d => d.Exact.AllMatch(text)), Is.EqualTo(new[] { text }));
+            Assert.That(Where(d => d.Default.PhraseMatch(text)), Is.EqualTo(new[] { text }));
+            Assert.That(Where(d => d.Default.PhrasePrefixMatch(text.Substring(0, text.Length - 1))), Is.EqualTo(new[] { text }));
+            Assert.That(Where(d => d.Text.AllMatch(text)), Is.EqualTo(new[] { text }));
+            Assert.That(Where(d => d.Text.PhraseMatch(text)), Is.EqualTo(new[] { text }));
+        }
+
+        [Test]
+        public void ACollection_WhateverItsType_IsSearched_NotTheDefaultProperty()
+        {
+            AddTexts("big dog", "cat");
+            Assert.That(Where(d => d.Tags.AllMatch("big dog")), Is.EqualTo(new[] { "big dog" }));
+            Assert.That(Where(d => d.Words.AllMatch("dog")), Is.EqualTo(new[] { "big dog" }));
+            Assert.That(Where(d => d.Tags.AllMatch("other")), Has.Length.EqualTo(2));
+        }
+
+        [Test]
+        public void TheDocument_IsItsDefaultSearchProperty_ByItsMappedName()
+        {
+            AddTexts("big dog", "cat");
+            Assert.That(Where(d => d.AllMatch("dog")), Is.EqualTo(new[] { "big dog" }));
+            Assert.That(Where(d => d.PhraseMatch("big dog", 1)), Is.EqualTo(new[] { "big dog" }));
+            Assert.That(Where(d => d.FuzzyMatch("dig", 1)), Is.EqualTo(new[] { "big dog" }));
+        }
+
+        [Test]
+        public void ComposesWithOtherConditions()
+        {
+            AddTexts(Dogs);
+            Assert.That(Where(d => d.Text.AllMatch("dog") && !d.Text.AnyMatch("red my")), Is.EquivalentTo(new[] { "big dog", "dog big" }));
+            Assert.That(Where(d => d.Text.AllMatch("cat") || d.Exact == "dog big"), Is.EquivalentTo(new[] { "big cat", "dog big" }));
+            Assert.That(Where(d => !(d.Text.AllMatch("dog") || d.Exact == "x")), Is.EqualTo(new[] { "big cat" }));
+            Assert.That(Where(d => !d.Text.AllMatch("dog").Boost(3f)), Is.EqualTo(new[] { "big cat" }));
+        }
+
+        [Test]
+        public void Boost_OnTheConditionOrTheProperty_RanksIt()
+        {
+            AddTexts("cat", "dog");
+
+            string First(Expression<Func<Doc, bool>> predicate) => Docs.Where(predicate).First().Id;
+
+            Assert.That(First(d => d.Text.AllMatch("cat") || d.Text.AllMatch("dog").Boost(5f)), Is.EqualTo("dog"));
+            Assert.That(First(d => d.Text.AllMatch("cat").Boost(5f) || d.Text.AllMatch("dog")), Is.EqualTo("cat"));
+            Assert.That(First(d => d.Text.AllMatch("cat") || d.Text.Boost(5f).PhrasePrefixMatch("do")), Is.EqualTo("dog"));
+        }
+
+        [Test]
+        public void BadArguments_Throw()
+        {
+            string none = null;
+            Assert.That(() => Where(d => d.Text.AllMatch(none)), Throws.ArgumentException);
+            Assert.That(() => Where(d => d.Text.AnyMatch("")), Throws.ArgumentException);
+            Assert.That(() => Where(d => d.Text.FuzzyMatch("a", 3)), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => Where(d => d.Text.FuzzyMatch("a", -1)), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => Where(d => d.Text.PhraseMatch("a", -1)), Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => Where(d => d.Number.AllMatch("1")), Throws.InstanceOf<NotSupportedException>());
+            Assert.That(() => Where(d => d.Text.ToLower().AllMatch("a")), Throws.InstanceOf<NotSupportedException>());
+        }
+
+        [Test]
+        public void Search_KeepsEquality_AndCannotRunOnLoadedRows()
+        {
+            AddTexts(Dogs);
+            Assert.That(Docs.Search(d => d.Text == "big dog").Count(), Is.EqualTo(2));
+            Assert.That(Docs.Search(d => d.Text.AllMatch("dog")).OrderBy(d => d.Exact).Skip(1).Take(2).ToList().Select(d => d.Id), Is.EqualTo(new[] { "big red dog", "dog big" }));
+            Assert.That(() => Docs.Take(2).Search(d => d.Text == "big dog").ToList(), Throws.InstanceOf<NotSupportedException>().With.Message.Contains("Search()"));
+        }
+
+        [Test]
+        public void Search_OnAJoinedSource()
+        {
+            AddTexts(Dogs);
+            var joined = from a in Docs join b in Docs.Search(x => x.Text.AllMatch("red")) on a.Id equals b.Id select a.Id + b.Id;
+            Assert.That(joined.ToList(), Is.EqualTo(new[] { "big red dogbig red dog" }));
+        }
+
+        [Test]
+        public void Query_ParsesAsTheFieldIsConfigured()
+        {
+            AddTexts("big dog", "big cat", "Dog");
+            Assert.That(Where(d => d.Text.Query("big dog")), Is.EqualTo(new[] { "big dog" }), "DefaultParserOperator = AND, and the mapped name");
+            Assert.That(Where(d => d.Words.Query("big dog")), Is.EqualTo(new[] { "big dog" }), "on a collection too");
+            Assert.That(Where(d => d.Text.Query("*og")), Is.EquivalentTo(new[] { "big dog", "Dog" }), "leading wildcard");
+            Assert.That(Where(d => d.Exact.Query("Do*")), Is.EqualTo(new[] { "Dog" }), "case-sensitive");
+            Assert.That(Where(d => d.Query("*at")), Is.EqualTo(new[] { "big cat" }), "default search property");
+        }
+
+        public class Doc
+        {
+            [Field(Key = true, CaseSensitive = true)]
+            public string Id { get; set; }
+
+            [Field("body", Analyzer = typeof(StandardAnalyzer), DefaultParserOperator = Operator.AND, Default = true)]
+            public string Text { get; set; }
+
+            [Field(Analyzer = typeof(PorterStemAnalyzer))]
+            public string Stemmed { get; set; }
+
+            public string Default { get; set; }
+
+            [Field("exact_value", IndexMode.NotAnalyzed)]
+            public string Exact { get; set; }
+
+            public List<string> Tags { get; set; }
+
+            [Field("word_list", Analyzer = typeof(StandardAnalyzer), DefaultParserOperator = Operator.AND)]
+            public string[] Words { get; set; }
+
+            [NumericField]
+            public int Number { get; set; }
+        }
+    }
+}

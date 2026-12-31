@@ -1,3 +1,17 @@
+# Unreleased: searching for text
+
+**New**
+- `AllMatch`, `AnyMatch`, `PhraseMatch`, `PhrasePrefixMatch` and `FuzzyMatch` search for plain text, on a string property, a collection of strings, or the document itself (its default search property). The field's analyzer decides what the words are, and nothing in the text is query syntax, so nothing needs escaping. See the README's *Searching text* section.
+- `Search(predicate)` is a `Where` that only Lucene runs. After `Take` or `Skip` it throws `NotSupportedException` instead of comparing loaded values.
+- `Boost(...)` can follow `Query(...)` as well as the new methods, also under `!`. Before, it threw.
+
+**Behaviour changes (bug fixes)**
+- `Query(...)` honours the field's `DefaultParserOperator` and `CaseSensitive`, and allows a leading wildcard. Before, the operator was always `OR`, wildcards were always lowercased (so `Query("Do*")` found nothing on a case-sensitive field), and `Query("*foo")` threw.
+- `Query(...)` on a property mapped to a field of another name searches that field. Before, it searched for a field with the property's name.
+- A collection property honours its `DefaultParserOperator`. Before, it was ignored.
+
+`==`, `!=`, `StartsWith`, `EndsWith` and `Contains` are unchanged.
+
 # 4.8.15-beta00018: equality is a phrase
 
 **Behaviour changes (bug fixes)**

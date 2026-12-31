@@ -313,11 +313,53 @@ at translation time with a clear message.
 | `Any()` / `Any(predicate)` | `TotalHits > 0` |
 | `Count()` / `LongCount()` | `TotalHits` |
 | `Min` / `Max` | `Sort` ascending/descending + `Take(1)` |
+| `Where(d => d.Field.AllMatch("big dog"))` | Every word, in any order |
+| `Where(d => d.Field.AnyMatch("big dog"))` | At least one of the words |
+| `Where(d => d.Field.PhraseMatch("big dog"))` | `PhraseQuery`: the words together and in order; `PhraseMatch("big dog", 2)` allows a slop |
+| `Where(d => d.Field.PhrasePrefixMatch("big do"))` | The same, with the last word as a prefix |
+| `Where(d => d.Field.FuzzyMatch("big dog"))` | Every word, each within 2 edits; `FuzzyMatch("big dog", 1)` sets the edits (0 to 2) |
+| `Search(d => ...)` | `Where`, but only ever run by Lucene |
 | `Where(d => d.Field.Query("text*"))` | Parsed Lucene query on a specific field |
 | `Where(d => d.Query("text*"))` | Parsed Lucene query on default search property |
 | `Where(d => d.Field.Similar("text"))` | `VectorQuery` on field (KNN or cosine similarity) |
 | `Where(d => d.Similar("text"))` | `VectorQuery` on default search property |
 | `Select(d => new { ... })` | Document projection (read only the fields you reference) |
+
+### Searching text
+
+The `*Match` methods search for plain text. Use them for what a user
+typed: nothing in the text is query syntax, so nothing has to be escaped.
+
+```csharp
+var found = provider.AsQueryable<Article>()
+    .Where(a => a.Title.AllMatch("big dog") && !a.Tags.AnyMatch("archived draft"))
+    .ToList();
+```
+
+- They work on a string property, on a collection of strings, and on the
+  document itself (`a.AllMatch("big dog")`), which searches the default
+  search property.
+- The text is analyzed as the field is, so case, stemming and stop words
+  follow the field's configuration. A default or `NotAnalyzed` field is
+  indexed as one term and is matched as a whole: `AllMatch("dog")` does
+  not find `big dog` there. Give the field a tokenizing analyzer such as
+  `StandardAnalyzer` to search for words.
+- Text that analysis leaves nothing of (only stop words) matches nothing.
+  Null or empty text throws `ArgumentException`.
+- They combine with `&&`, `||`, `!` and `Boost`:
+  `a.Title.AllMatch("dog").Boost(2f) || a.Body.AllMatch("dog")`.
+- The values of a collection are searched as one text, so `AllMatch` can
+  find its words in different values, and a phrase can run from one value
+  into the next.
+- `FuzzyMatch` compares the indexed terms, and a word needs more
+  characters than the edits it is allowed. `PhrasePrefixMatch` looks up
+  every indexed word with the prefix, so a one-letter prefix is slow on a
+  large index.
+
+`Search(predicate)` is a `Where` that only Lucene runs. Where the
+condition could only be applied to loaded rows, as in
+`query.Take(10).Search(...)`, it throws `NotSupportedException` instead
+of comparing values the way C# does.
 
 ### Collection Contains ("IN" queries)
 
@@ -584,6 +626,9 @@ var parser = provider.CreateQueryParser<Article>();
 var query = parser.Parse("title:foo* AND year:[2020 TO 2024]");
 var results = provider.AsQueryable<Article>().Where(query).ToList();
 ```
+
+`.Query()` parses with the field's `DefaultParserOperator` and
+`CaseSensitive` settings, and allows a leading wildcard (`*foo`).
 
 ### Score and boost
 
