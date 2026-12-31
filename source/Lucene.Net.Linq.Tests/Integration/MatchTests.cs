@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Linq.Expressions;
 using Lucene.Net.Analysis.Standard;
@@ -351,7 +353,7 @@ namespace Lucene.Net.Linq.Tests.Integration
             return found;
         }
 
-        // The text in a query string is that in the index, not a value for the property's converter.
+        // The converters of these properties do not take text: that of the query string is the text in the index.
         [TestCase("When:\"2020-01-02T10:30:00\"", "1")]
         [TestCase("When:2020\\-01\\-02T10\\:30\\:00", "1")]
         [TestCase("When:2020*", "1")]
@@ -407,6 +409,24 @@ namespace Lucene.Net.Linq.Tests.Integration
             Assert.That(CountedAnalyzer.Created, Is.EqualTo(1));
         }
 
+        // This converter does take text, so 5 is looked for as 0005.
+        [TestCase("Code:5", "1")]
+        [TestCase("Code:0005", "1")]
+        [TestCase("Code:\"5\"", "1")]
+        [TestCase("Code:[4 TO 12]", "1,2")]
+        [TestCase("Code:{5 TO *]", "2")]
+        [TestCase("Code:000*", "1")]
+        [TestCase("Code:5 OR Code:12", "1,2")]
+        public void QueryString_IsConverted_IfTheConverterTakesText(string query, string ids)
+        {
+            using (var session = provider.OpenSession<Converted>())
+            {
+                session.Add(new Converted { Id = "1", Code = 5 }, new Converted { Id = "2", Code = 12 });
+            }
+
+            Assert.That(FoundConverted(query), Is.EqualTo(ids.Split(',')));
+        }
+
         [Test]
         public void QueryString_UsesTheOperatorOfTheDefaultProperty()
         {
@@ -448,6 +468,19 @@ namespace Lucene.Net.Linq.Tests.Integration
 
         public enum Size { Small, Medium, Large }
 
+        /// <summary>Pads to four digits, and accepts a number or its text.</summary>
+        public class PaddingConverter : TypeConverter
+        {
+            public override bool CanConvertFrom(ITypeDescriptorContext context, Type sourceType) => sourceType == typeof(string);
+
+            public override bool CanConvertTo(ITypeDescriptorContext context, Type destinationType) => destinationType == typeof(string);
+
+            public override object ConvertFrom(ITypeDescriptorContext context, CultureInfo culture, object value) => int.Parse((string) value, CultureInfo.InvariantCulture);
+
+            public override object ConvertTo(ITypeDescriptorContext context, CultureInfo culture, object value, Type destinationType) =>
+                Convert.ToInt32(value, CultureInfo.InvariantCulture).ToString("0000", CultureInfo.InvariantCulture);
+        }
+
         public class Converted
         {
             [Field(Key = true, Default = true)]
@@ -469,6 +502,9 @@ namespace Lucene.Net.Linq.Tests.Integration
             public Uri Link { get; set; }
 
             public int Count { get; set; }
+
+            [Field(Converter = typeof(PaddingConverter))]
+            public int Code { get; set; }
 
             public bool Flag { get; set; }
         }

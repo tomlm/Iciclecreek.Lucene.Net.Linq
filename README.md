@@ -701,7 +701,8 @@ All three read a string the same way:
 - A date, enum or `Uri` property is searched for the text it is indexed as,
   which for a `DateTime` is `yyyy-MM-ddTHH:mm:ss` in UTC unless it has a
   `Format`: `Created:[2019 TO 2020-12-31]`, `Status:Draft`. (Not in a
-  `[NumericField]`, which is indexed as a number.)
+  `[NumericField]`, which is indexed as a number.) If the property has a
+  custom converter that accepts text, the converter is applied first.
 - A leading wildcard (`*foo`) is allowed, and wildcard, prefix and fuzzy
   terms keep their case on a case-sensitive field.
 - The string has to be valid syntax, or it throws `ParseException`. For

@@ -66,13 +66,13 @@ namespace Lucene.Net.Linq
 
             try
             {
-                var asIndexed = IsWrittenAsIndexed(mapping);
-                var codedQueryText = asIndexed ? queryText : mapping.ConvertToQueryExpression(queryText);
+                var isConverted = IsConvertedValue(mapping);
+                var codedQueryText = isConverted ? ConvertIfText(mapping, queryText) : mapping.ConvertToQueryExpression(queryText);
 
                 // The text is a value by now, its escapes undone, so it is analyzed and not parsed again.
                 // Quoted, it is a phrase, whatever the operator between terms. A slop
                 // ("a b"~2) is set by the caller, on the phrase returned here.
-                if (mapping is ITextSearchMapping text && (text.IsSearchableText || asIndexed || (quoted && !text.IsNumeric)))
+                if (mapping is ITextSearchMapping text && (text.IsSearchableText || isConverted || (quoted && !text.IsNumeric)))
                 {
                     return CreateTextQuery(mapping.FieldName, text, codedQueryText, quoted);
                 }
@@ -86,12 +86,31 @@ namespace Lucene.Net.Linq
         }
 
         /// <summary>
-        /// Whether a query string holds the text in the index, as with a date, an enum or a Uri. The converter
-        /// of such a property makes that text of a value of the property's type, and cannot take text.
+        /// Whether the property is neither a string nor numeric, and a converter makes the text in the index
+        /// of its value, as with a date, an enum or a Uri.
         /// </summary>
-        private static bool IsWrittenAsIndexed(IFieldMappingInfo mapping)
+        private static bool IsConvertedValue(IFieldMappingInfo mapping)
         {
             return mapping is ITextSearchMapping text && text.IsConverted && !text.IsNumeric && !text.IsSearchableText;
+        }
+
+        /// <summary>
+        /// The text in the index for that of a query string. Many converters, like that of a date, only take
+        /// a value of the property's type: for those, the query string holds the text in the index.
+        /// </summary>
+        private static string ConvertIfText(IFieldMappingInfo mapping, string text)
+        {
+            if (text == null) return null;
+
+            try
+            {
+                return mapping.ConvertToQueryExpression(text) ?? text;
+            }
+            catch (Exception)
+            {
+                // A converter can refuse text with any exception: a cast, a format, an argument.
+                return text;
+            }
         }
 
         private Query CreateTextQuery(string fieldName, ITextSearchMapping mapping, string text, bool quoted)
@@ -113,16 +132,22 @@ namespace Lucene.Net.Linq
         protected override Query GetRangeQuery(string field, string part1, string part2, bool startInclusive, bool endInclusive)
         {
             var mapping = AcceptIndexedFieldNames ? FindMapping(field) : GetMapping(field);
-            var asIndexed = IsWrittenAsIndexed(mapping);
+            var isConverted = IsConvertedValue(mapping);
+
+            if (isConverted)
+            {
+                part1 = ConvertIfText(mapping, part1);
+                part2 = ConvertIfText(mapping, part2);
+            }
 
             // A bound that analysis leaves nothing of, like the stop word in [a TO m], is compared as it is.
-            if (mapping == null || mapping is ITextSearchMapping text && (text.IsSearchableText || asIndexed)
+            if (mapping == null || mapping is ITextSearchMapping text && (text.IsSearchableText || isConverted)
                 && (IsAnalyzedAway(mapping.FieldName, text, part1) || IsAnalyzedAway(mapping.FieldName, text, part2)))
             {
                 return WithSettingsOf(mapping, () => base.GetRangeQuery(mapping?.FieldName ?? OverrideField(field), part1, part2, startInclusive, endInclusive));
             }
 
-            if (asIndexed)
+            if (isConverted)
             {
                 return TermRangeQuery.NewStringRange(mapping.FieldName, AnalyzeBound(mapping, part1), AnalyzeBound(mapping, part2), startInclusive, endInclusive);
             }
