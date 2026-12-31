@@ -10,7 +10,7 @@ using NUnit.Framework;
 
 namespace Lucene.Net.Linq.Tests.Integration
 {
-    /// <summary>The <c>*Match</c> operators, <c>Search</c>, and the settings <c>Query</c> parses with.</summary>
+    /// <summary>The <c>*Match</c> operators, and how query strings are read.</summary>
     [TestFixture]
     public class MatchTests
     {
@@ -38,7 +38,6 @@ namespace Lucene.Net.Linq.Tests.Integration
         private string[] Where(Expression<Func<Doc, bool>> predicate)
         {
             var found = Docs.Where(predicate).ToList().Select(d => d.Id).OrderBy(i => i, StringComparer.Ordinal).ToArray();
-            Assert.That(Docs.Search(predicate).ToList().Select(d => d.Id), Is.EquivalentTo(found), "Search");
             Assert.That(Docs.Count(predicate), Is.EqualTo(found.Length), "Count");
             return found;
         }
@@ -197,56 +196,99 @@ namespace Lucene.Net.Linq.Tests.Integration
         }
 
         [Test]
-        public void Search_KeepsEquality_AndCannotRunOnLoadedRows()
+        public void OnAJoinedSource()
         {
             AddTexts(Dogs);
-            Assert.That(Docs.Search(d => d.Text == "big dog").Count(), Is.EqualTo(2));
-            Assert.That(Docs.Search(d => d.Text.AllMatch("dog")).OrderBy(d => d.Exact).Skip(1).Take(2).ToList().Select(d => d.Id), Is.EqualTo(new[] { "big red dog", "dog big" }));
-            Assert.That(() => Docs.Take(2).Search(d => d.Text == "big dog").ToList(), Throws.InstanceOf<NotSupportedException>().With.Message.Contains("Search()"));
-        }
-
-        [Test]
-        public void Search_OnAJoinedSource()
-        {
-            AddTexts(Dogs);
-            var joined = from a in Docs join b in Docs.Search(x => x.Text.AllMatch("red")) on a.Id equals b.Id select a.Id + b.Id;
+            var joined = from a in Docs join b in Docs.Where(x => x.Text.AllMatch("red")) on a.Id equals b.Id select a.Id + b.Id;
             Assert.That(joined.ToList(), Is.EqualTo(new[] { "big red dogbig red dog" }));
         }
 
+        /// <summary>The query string finds the same documents, in the same order, wherever it is written.</summary>
+        private string[] Found(string query)
+        {
+            var found = Docs.Where(d => d.Query(query)).ToList().Select(d => d.Id).ToArray();
+            Assert.That(provider.AsQueryable<Doc>(query).ToList().Select(d => d.Id), Is.EqualTo(found), "AsQueryable: " + query);
+            Assert.That(Docs.Where(provider.CreateQueryParser<Doc>().Parse(query)).ToList().Select(d => d.Id), Is.EqualTo(found), "CreateQueryParser: " + query);
+            if (query.Contains(":")) Assert.That(Docs.Where(d => d.Exact.Query(query)).ToList().Select(d => d.Id), Is.EquivalentTo(found), "on a property: " + query);
+            return found;
+        }
+
         [Test]
-        public void SearchString_IsAQueryInTheChain_ByPropertyName()
+        public void ReadmeTable()
+        {
+            string a = "Big Dog", b = "my big dog", c = "dog big", e = "big red dog";
+            AddTexts(a, b, c, e);
+            Assert.That(Where(d => d.Text.ExactMatch("Big Dog")), Is.EquivalentTo(new[] { a }));
+            Assert.That(Where(d => d.Text.AllMatch("big dog")), Is.EquivalentTo(new[] { a, b, c, e }));
+            Assert.That(Where(d => d.Text.AnyMatch("red my")), Is.EquivalentTo(new[] { b, e }));
+            Assert.That(Where(d => d.Text.PhraseMatch("big dog")), Is.EquivalentTo(new[] { a, b }));
+            Assert.That(Where(d => d.Text.PhraseMatch("big dog", 1)), Is.EquivalentTo(new[] { a, b, e }));
+            Assert.That(Where(d => d.Text.PhrasePrefixMatch("big do")), Is.EquivalentTo(new[] { a, b }));
+            Assert.That(Where(d => d.Text.FuzzyMatch("biig dogg")), Is.EquivalentTo(new[] { a, b, c, e }));
+            Assert.That(Where(d => d.Text.FuzzyMatch("rad dog", 1)), Is.EquivalentTo(new[] { e }));
+            Assert.That(Where(d => d.Text.Query("re* OR my")), Is.EquivalentTo(new[] { b, e }));
+            Assert.That(Where(d => d.Text == "big dog"), Is.EquivalentTo(new[] { a, b }));
+            Assert.That(Where(d => d.Tags.Query("other")), Has.Length.EqualTo(4));
+            Assert.That(() => Docs.Take(4).Where(d => d.Text.AllMatch("dog")).ToList(), Throws.InvalidOperationException);
+            Assert.That(() => Docs.Take(4).Where(d => d.Text.Query("dog")).ToList(), Throws.InvalidOperationException);
+            Assert.That(Docs.Take(4).Where(d => d.Text.ExactMatch("Big Dog")).ToList(), Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void QueryString_IsReadTheSameEverywhere()
         {
             AddTexts(Dogs);
-
-            string[] Found(string query) => Docs.Search(query).ToList().Select(d => d.Id).ToArray();
+            Add(new Doc { Id = "Dog", Exact = "Dog", Default = "Dog", Number = 7 }, new Doc { Id = "a:b", Exact = "a:b", Default = "a b*" });
 
             Assert.That(Found("cat"), Is.EqualTo(new[] { "big cat" }), "default search property");
             Assert.That(Found("Text:cat OR Text:\"dog big\""), Is.EquivalentTo(new[] { "big cat", "dog big" }));
             Assert.That(Found("Text:\"big dog\"~1"), Is.EquivalentTo(new[] { "big dog", "my big dog", "big red dog" }));
             Assert.That(Found("Text:re*"), Is.EqualTo(new[] { "big red dog" }), "prefix");
             Assert.That(Found("Text:c?t"), Is.EqualTo(new[] { "big cat" }), "wildcard");
-            Assert.That(Found("ret~1"), Is.EqualTo(new[] { "big red dog" }), "fuzzy");
-            Assert.That(Found("*:*"), Has.Length.EqualTo(5));
-
-            foreach (var query in new[] { "Text:cat", "Text:\"big dog\"", "Text:re*" })
-                Assert.That(Found(query), Is.EqualTo(provider.AsQueryable<Doc>(query).ToList().Select(d => d.Id)), query);
-
-            Assert.That(Docs.Where(d => d.Exact != "big dog").Search("Text:dog").OrderBy(d => d.Exact).Take(2).ToList().Select(d => d.Id), Is.EqualTo(new[] { "big red dog", "dog big" }));
-            Assert.That(Docs.Search("Text:dog").Count(d => d.Exact.StartsWith("big")), Is.EqualTo(2));
-            using (var session = provider.OpenSession<Doc>()) Assert.That(session.Query().Search("cat").Count(), Is.EqualTo(1));
+            Assert.That(Found("Text:*ed"), Is.EqualTo(new[] { "big red dog" }), "leading wildcard");
+            Assert.That(Found("Text:/r.d/"), Is.EqualTo(new[] { "big red dog" }), "regular expression");
+            Assert.That(Found("Text:ret~1"), Is.EqualTo(new[] { "big red dog" }), "fuzzy");
+            Assert.That(Found("Text:[my TO red]"), Is.EquivalentTo(new[] { "my big dog", "big red dog" }), "range");
+            Assert.That(Found("Text:[a TO bz]"), Has.Length.EqualTo(5), "a bound that is a stop word");
+            Assert.That(Found("Text:[big TO the]"), Has.Length.EqualTo(5), "a bound that is a stop word");
+            Assert.That(Found("Exact:Do*"), Is.EqualTo(new[] { "Dog" }), "case-sensitive");
+            Assert.That(Found("Exact:do*"), Is.EqualTo(new[] { "dog big" }), "case-sensitive");
+            Assert.That(Found("Default:Do*"), Is.EquivalentTo(new[] { "dog big", "Dog" }), "not case-sensitive");
+            Assert.That(Found("Exact:Do* AND Default:DO*"), Is.EqualTo(new[] { "Dog" }), "each field its own case");
+            Assert.That(Found("Exact:a\\:b"), Is.EqualTo(new[] { "a:b" }), "escaped");
+            Assert.That(Found("Default:\"a b*\""), Is.EqualTo(new[] { "a:b" }), "quoted");
+            Assert.That(Found("Exact:\"b*\""), Is.Empty, "quoted");
+            Assert.That(Found("Number:7"), Is.EqualTo(new[] { "Dog" }), "numeric");
+            Assert.That(Found("Number:[5 TO *]"), Is.EqualTo(new[] { "Dog" }), "numeric range");
+            Assert.That(Found("*:*"), Has.Length.EqualTo(7));
         }
 
         [Test]
-        public void SearchString_ThatCannotRun_Throws()
+        public void QueryString_UsesTheOperatorOfTheDefaultProperty()
         {
-            AddTexts("a");
-            string none = null;
-            Assert.That(() => Docs.Search(none), Throws.ArgumentException);
-            Assert.That(() => Docs.Search(""), Throws.ArgumentException);
-            Assert.That(() => Docs.Search("(a"), Throws.InstanceOf<ParseException>());
-            Assert.That(() => Docs.Search("Missing:a"), Throws.InstanceOf<ParseException>());
-            Assert.That(() => Docs.Take(1).Search("a").ToList(), Throws.InstanceOf<NotSupportedException>().With.Message.Contains("Search()"));
-            Assert.That(() => new[] { new Doc() }.AsQueryable().Search("a"), Throws.InstanceOf<NotSupportedException>());
+            AddTexts(Dogs);
+            Assert.That(Found("red dog"), Is.EqualTo(new[] { "big red dog" }), "AND");
+            Assert.That(Docs.Where(provider.CreateQueryParser<Doc>("Stemmed").Parse("red cat")).Count(), Is.EqualTo(2), "OR");
+            Assert.That(Where(d => d.Stemmed.Query("red cat")), Has.Length.EqualTo(2), "OR");
+        }
+
+        [Test]
+        public void QueryString_ComposesInAWhere()
+        {
+            AddTexts(Dogs);
+            Assert.That(Docs.OrderBy(d => d.Exact).Where(d => d.Query("Text:dog") && d.Exact != "big dog").Take(2).ToList().Select(d => d.Id), Is.EqualTo(new[] { "big red dog", "dog big" }));
+            Assert.That(Where(d => d.Query("Text:cat") || d.Exact == "dog big"), Is.EqualTo(new[] { "big cat", "dog big" }));
+            using (var session = provider.OpenSession<Doc>()) Assert.That(session.Query().Count(d => d.Query("Text:cat")), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void QueryString_NamesOfFieldsInTheIndex_OnlyWorkInACondition()
+        {
+            AddTexts(Dogs);
+            Assert.That(Where(d => d.Query("body:cat")), Is.EqualTo(new[] { "big cat" }));
+            Assert.That(Where(d => d.Exact.Query("body:*at")), Is.EqualTo(new[] { "big cat" }));
+            Assert.That(Where(d => d.Query("nothing:cat")), Is.Empty);
+            Assert.That(() => provider.AsQueryable<Doc>("body:cat"), Throws.InstanceOf<ParseException>());
         }
 
         [Test]

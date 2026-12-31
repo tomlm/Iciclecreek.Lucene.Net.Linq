@@ -1,3 +1,4 @@
+using Lucene.Net.Analysis;
 using Lucene.Net.Index;
 using Lucene.Net.QueryParsers.Classic;
 
@@ -25,6 +26,8 @@ namespace Lucene.Net.Linq.Mapping
 
         /// <summary>The value the property gets from a stored field.</summary>
         string ReadValue(IIndexableField field);
+
+        Analyzer Analyzer { get; }
 
         bool CaseSensitive { get; }
 

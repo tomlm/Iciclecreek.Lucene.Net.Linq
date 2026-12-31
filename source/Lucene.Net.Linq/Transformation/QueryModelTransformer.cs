@@ -25,7 +25,6 @@ namespace Lucene.Net.Linq.Transformation
         internal QueryModelTransformer()
             : this(new LuceneExpressionVisitor[]
                        {
-                           new SearchConditionVisitor(),
                            new SubQueryContainsVisitor(),
                            new LuceneExtensionMethodCallVisitor(),
                            new ExternallyProvidedQueryExpressionVisitor(),
@@ -78,7 +77,6 @@ namespace Lucene.Net.Linq.Transformation
         {
             var visitors = new LuceneExpressionVisitor[]
             {
-                new SearchConditionVisitor(),
                 new SubQueryContainsVisitor(),
                 new LuceneExtensionMethodCallVisitor(),
                 new QueryMethodCallVisitor(mappings, analyzer, defaultSearchProperty),

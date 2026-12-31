@@ -3,11 +3,15 @@
 **New**
 - `AllMatch`, `AnyMatch`, `PhraseMatch`, `PhrasePrefixMatch` and `FuzzyMatch` search for plain text, on a string property, a collection of strings, or the document itself (its default search property). The field's analyzer decides what the words are, and nothing in the text is query syntax, so nothing needs escaping. See the README's *Searching text* section.
 - `ExactMatch(value)` is C# string equality, on any stored string property or collection of strings: `x.Name.ExactMatch("Big Dog")` finds `Big Dog`, and not `my big dog` or `big dog`. `==` keeps searching the field for the text. The index finds the candidates and their stored values are compared, inside the search, so counting, paging, sorting, joins, facets and `!` all see the exact matches only. On a `NotAnalyzed` field the index answers alone.
-- `Search(predicate)` is a `Where` that only Lucene runs. After `Take` or `Skip` it throws `NotSupportedException` instead of comparing loaded values.
-- `Search("Title:fox AND dog*")` adds a query string to any query, read as `AsQueryable<T>(string)` reads it.
 - `Boost(...)` can follow `Query(...)` as well as the new methods, also under `!`. Before, it threw.
 
 **Behaviour changes (bug fixes)**
+- A query string is read the same way wherever it is written: in `Query(...)`, `AsQueryable<T>(string)` and `CreateQueryParser<T>()`.
+  - `Query(...)` takes property names (`x.Query("Title:fox")`), and numeric fields and ranges work in it. Names of fields in the index still work there, but a property of that name comes first.
+  - `AsQueryable<T>(string)` and `CreateQueryParser<T>()` honour the `DefaultParserOperator` of the default search property. Before, the operator was always `OR`, so where it is set to `AND` a string of several words now finds fewer documents. Set `DefaultOperator` on the parser for the old behaviour.
+  - They also allow a leading wildcard (`*foo` threw), and keep the case of wildcard, prefix and fuzzy terms and regular expressions on a case-sensitive field (`Name:Do*` was lowercased).
+  - An escaped or quoted value is taken as it is. Before, `AsQueryable<T>(string)` parsed it a second time, so `Name:a\:b` was read as a field `a`, and `Name:"fox*"` as a wildcard.
+  - A stop word next to other words is left out. Before, `AsQueryable<T>(string)` made `the AND fox` find nothing.
 - `Query(...)` honours the field's `DefaultParserOperator` and `CaseSensitive`, and allows a leading wildcard. Before, the operator was always `OR`, wildcards were always lowercased (so `Query("Do*")` found nothing on a case-sensitive field), and `Query("*foo")` threw.
 - `Query(...)` on a property mapped to a field of another name searches that field. Before, it searched for a field with the property's name.
 - In a query string (`AsQueryable<T>(string)`, `CreateQueryParser<T>()`), a prefix, wildcard or fuzzy term on a property mapped to a field of another name searches that field. Before, `Title:fox*` searched for a field named `Title` and found nothing.

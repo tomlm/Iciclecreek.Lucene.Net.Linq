@@ -109,7 +109,7 @@ namespace Lucene.Net.Linq
         protected override Analyzer MapperAnalyzer => mapper.Analyzer;
     }
 
-    internal abstract class LuceneQueryExecutorBase<TDocument> : IQueryExecutor, IFieldMappingInfoProvider, IJoinSource, IQueryStringParser
+    internal abstract class LuceneQueryExecutorBase<TDocument> : IQueryExecutor, IFieldMappingInfoProvider, IJoinSource
     {
         private readonly ILogger Log = Logging.CreateLogger(typeof(LuceneQueryExecutorBase<>));
 
@@ -118,11 +118,6 @@ namespace Lucene.Net.Linq
         protected LuceneQueryExecutorBase(Context context)
         {
             this.context = context;
-        }
-
-        Query IQueryStringParser.ParseQuery(string query)
-        {
-            return new FieldMappingQueryParser(Lucene.Net.Util.LuceneVersion.LUCENE_48, DefaultSearchProperty, MapperAnalyzer, this).Parse(query);
         }
 
         Context IJoinSource.JoinContext => context;

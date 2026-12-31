@@ -212,6 +212,10 @@ namespace Lucene.Net.Linq
         /// Supports full Lucene query syntax including wildcards, boolean
         /// operators, phrase queries and field-specific terms.
         /// </summary>
+        /// <remarks>
+        /// The string is read as <see cref="LuceneDataProvider.AsQueryable{T}(string)"/> reads it: the name before a
+        /// colon is a property's. Here it can also be the name of a field in the index.
+        /// </remarks>
         /// <param name="obj">The mapped document (targets the default search property).</param>
         /// <param name="queryText">A Lucene query string (e.g. <c>"kitten* OR dog*"</c>).</param>
         public static bool Query<T>(this T obj, string queryText)
@@ -279,45 +283,6 @@ namespace Lucene.Net.Linq
         public static bool Similar<T>(this T obj, float[] vector)
         {
             throw new InvalidOperationException(UnreachableCode);
-        }
-
-        /// <summary>
-        /// Filters by a condition that Lucene runs on its own: every comparison follows the field's
-        /// analyzer, and nothing is compared in C#. Where the condition could only be applied to rows
-        /// already loaded, such as after <c>Take</c> or <c>Skip</c>, it throws <see cref="NotSupportedException"/>.
-        /// </summary>
-        public static IQueryable<T> Search<T>(this IQueryable<T> source, Expression<Func<T, bool>> predicate)
-        {
-            if (source == null) throw new ArgumentNullException(nameof(source));
-            if (predicate == null) throw new ArgumentNullException(nameof(predicate));
-
-            return source.Provider.CreateQuery<T>(
-                Expression.Call(((MethodInfo)MethodBase.GetCurrentMethod()).MakeGenericMethod(typeof(T)),
-                                source.Expression, Expression.Quote(predicate)));
-        }
-
-        /// <summary>
-        /// Filters by a query string in Lucene syntax, such as <c>"Title:fox AND Category:animals"</c>, read as
-        /// <see cref="LuceneDataProvider.AsQueryable{T}(string)"/> reads it: the name before a colon is a property's,
-        /// and words without one are looked for in the default search property. After <c>Take</c> or <c>Skip</c> it
-        /// throws <see cref="NotSupportedException"/>.
-        /// </summary>
-        /// <remarks>
-        /// The string has to be valid syntax, or this throws <see cref="Lucene.Net.QueryParsers.Classic.ParseException"/>.
-        /// For text a user typed, use <see cref="AllMatch(string, string)"/> or its siblings, which take any text.
-        /// </remarks>
-        public static IQueryable<T> Search<T>(this IQueryable<T> source, string query)
-        {
-            if (source == null) throw new ArgumentNullException(nameof(source));
-            if (string.IsNullOrEmpty(query)) throw new ArgumentException("Search() requires a non-null, non-empty query.", nameof(query));
-
-            if (!(source.Provider is QueryProviderBase provider && provider.Executor is IQueryStringParser parser))
-            {
-                throw new NotSupportedException("Search() with a query string needs a Lucene query, from LuceneDataProvider.AsQueryable or ISession.Query.");
-            }
-
-            var parsed = parser.ParseQuery(query);
-            return source.Search(i => Matches(parsed, i));
         }
 
         /// <summary>

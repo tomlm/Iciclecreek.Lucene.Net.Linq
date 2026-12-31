@@ -6,7 +6,6 @@ using Lucene.Net.Analysis;
 using Lucene.Net.Linq.Clauses.Expressions;
 using Lucene.Net.Linq.Mapping;
 using Lucene.Net.Linq.Search;
-using Lucene.Net.QueryParsers.Classic;
 
 namespace Lucene.Net.Linq.Transformation.Visitors
 {
@@ -14,7 +13,7 @@ namespace Lucene.Net.Linq.Transformation.Visitors
     /// Detects calls to <see cref="LuceneMethods.Query{T}(T, string)"/> and
     /// <see cref="LuceneMethods.Query(string, string)"/> and transforms them
     /// into <see cref="LuceneQueryExpression"/> nodes by parsing the query
-    /// string with the Lucene <see cref="QueryParser"/>.
+    /// string with a <see cref="FieldMappingQueryParser"/>.
     /// </summary>
     internal class QueryMethodCallVisitor : MethodInfoMatchingVisitor
     {
@@ -49,17 +48,11 @@ namespace Lucene.Net.Linq.Transformation.Visitors
                     "Query() requires a non-null, non-empty query text.");
             }
 
-            var parser = new QueryParser(Lucene.Net.Util.LuceneVersion.LUCENE_48, target.FieldName, analyzer)
+            var parser = new FieldMappingQueryParser(Lucene.Net.Util.LuceneVersion.LUCENE_48, target.PropertyName, analyzer, mappings)
             {
-                AllowLeadingWildcard = true
+                AcceptIndexedFieldNames = true
             };
-
-            // The same settings the field's own queries are parsed with (ReflectionFieldMapper.CreateQuery).
-            if (target.Mapping is ITextSearchMapping mapping)
-            {
-                parser.LowercaseExpandedTerms = !mapping.CaseSensitive;
-                parser.DefaultOperator = mapping.DefaultParserOperator;
-            }
+            parser.UseOperatorOfDefaultProperty();
 
             var query = parser.Parse(queryText);
 

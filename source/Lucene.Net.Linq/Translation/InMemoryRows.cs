@@ -381,19 +381,6 @@ namespace Lucene.Net.Linq.Translation
                 return value;
             }
 
-            protected override Expression VisitExtension(Expression expression)
-            {
-                if (expression is Clauses.Expressions.SearchConditionExpression)
-                {
-                    throw new NotSupportedException(
-                        "Search() only runs in Lucene, and here its condition would have to be applied to rows already loaded: " +
-                        "after Take, Skip or another operator that needs them, or on joined rows. " +
-                        "Move Search() ahead of that operator, onto the source it reads.");
-                }
-
-                return base.VisitExtension(expression);
-            }
-
             protected override Expression VisitSubQuery(SubQueryExpression expression)
             {
                 var model = expression.QueryModel;

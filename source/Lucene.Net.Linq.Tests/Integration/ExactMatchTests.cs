@@ -57,7 +57,6 @@ namespace Lucene.Net.Linq.Tests.Integration
             Assert.That(query.Skip(1).Take(2).ToList().Select(d => d.Id), Is.EqualTo(expected.Skip(1).Take(2)), label);
             Assert.That(query.Skip(1).Count(), Is.EqualTo(expected.Skip(1).Count()), label);
             Assert.That(query.FirstOrDefault()?.Id, Is.EqualTo(expected.FirstOrDefault()), label);
-            Assert.That(Docs.Search(predicate).Count(), Is.EqualTo(expected.Length), label);
             return expected.Length;
         }
 

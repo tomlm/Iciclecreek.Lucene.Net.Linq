@@ -51,6 +51,7 @@ multi-targeting `netstandard2.0;net8.0;net10.0`. Highlights:
 * **Vector similarity search** via `.Similar()` with automatic embedding at index and query time
 * **Default search property** (`[Field(Default = true)]`) — one property serves as the target for both free-text `Query()` and vector `Similar()` when no field is specified
 * **Inline Lucene query syntax** via `.Query()` — embed wildcards, boolean operators, phrase queries and more directly in LINQ expressions
+* **Text search without query syntax** via `.AllMatch()`, `.AnyMatch()`, `.PhraseMatch()`, `.PhrasePrefixMatch()` and `.FuzzyMatch()`, and exact string equality via `.ExactMatch()` — see [Query helpers](#query-helpers)
 * **One-liner free-text search** via `provider.AsQueryable<T>("query string")`
 * Automatically converts PONOs to Documents and back
 * Add, delete and update documents in atomic transaction
@@ -313,19 +314,40 @@ at translation time with a clear message.
 | `Any()` / `Any(predicate)` | `TotalHits > 0` |
 | `Count()` / `LongCount()` | `TotalHits` |
 | `Min` / `Max` | `Sort` ascending/descending + `Take(1)` |
-| `Where(d => d.Field.ExactMatch("Big Dog"))` | The whole value, as C# compares strings |
-| `Where(d => d.Field.AllMatch("big dog"))` | Every word, in any order |
-| `Where(d => d.Field.AnyMatch("big dog"))` | At least one of the words |
-| `Where(d => d.Field.PhraseMatch("big dog"))` | `PhraseQuery`: the words together and in order; `PhraseMatch("big dog", 2)` allows a slop |
-| `Where(d => d.Field.PhrasePrefixMatch("big do"))` | The same, with the last word as a prefix |
-| `Where(d => d.Field.FuzzyMatch("big dog"))` | Every word, each within 2 edits; `FuzzyMatch("big dog", 1)` sets the edits (0 to 2) |
-| `Search(d => ...)` | `Where`, but only ever run by Lucene |
-| `Search("Title:fox AND dog*")` | Parsed Lucene query, anywhere in the chain |
-| `Where(d => d.Field.Query("text*"))` | Parsed Lucene query on a specific field |
-| `Where(d => d.Query("text*"))` | Parsed Lucene query on default search property |
-| `Where(d => d.Field.Similar("text"))` | `VectorQuery` on field (KNN or cosine similarity) |
-| `Where(d => d.Similar("text"))` | `VectorQuery` on default search property |
 | `Select(d => new { ... })` | Document projection (read only the fields you reference) |
+
+### Query helpers
+
+These methods go inside a `Where`, for what C# operators cannot say. The
+last column is what each finds among four titles, on a field with a
+tokenizing analyzer (`StandardAnalyzer`):
+**A** `Big Dog`, **B** `my big dog`, **C** `dog big`, **D** `big red dog`.
+
+| Helper | Finds | Example | Result |
+| --- | --- | --- | --- |
+| `ExactMatch(value)` | The whole value, as C# compares strings | `d.Title.ExactMatch("Big Dog")` | A |
+| `AllMatch(text)` | Every word, in any order | `d.Title.AllMatch("big dog")` | A B C D |
+| `AnyMatch(text)` | At least one of the words | `d.Title.AnyMatch("red my")` | B D |
+| `PhraseMatch(text)` | The words together and in order | `d.Title.PhraseMatch("big dog")` | A B |
+| `PhraseMatch(text, slop)` | The same, with up to `slop` moves of a word | `d.Title.PhraseMatch("big dog", 1)` | A B D |
+| `PhrasePrefixMatch(text)` | A phrase whose last word is unfinished | `d.Title.PhrasePrefixMatch("big do")` | A B |
+| `FuzzyMatch(text)` | Every word, each within 2 edits | `d.Title.FuzzyMatch("biig dogg")` | A B C D |
+| `FuzzyMatch(text, maxEdits)` | The same, with 0 to 2 edits | `d.Title.FuzzyMatch("rad dog", 1)` | D |
+| `Query(query)` | A query string in [Lucene syntax](#parsed-string-queries) | `d.Title.Query("re* OR my")` | B D |
+| `Similar(text)`, `Similar(vector)` | The nearest in meaning, on a [vector field](#vector-similarity-search) | `d.Title.Similar("a puppy")` | by similarity |
+| `==`, for comparison | The words of the value, together and in order | `d.Title == "big dog"` | A B |
+
+- **On the document:** all but `ExactMatch` can be called on the document
+  itself, `d.AllMatch("big dog")`, for its default search property.
+- **On collections:** the `*Match` methods, `ExactMatch` and `Query` work on
+  a collection of strings, `d.Tags.ExactMatch("C#")`.
+- **Together:** they combine with other conditions by `&&`, `||` and `!`,
+  except that `Similar` cannot be negated.
+- **Before `Take` and `Skip`:** apart from `ExactMatch`, they only run in
+  Lucene, so a `Where` that uses them has to come before `Take` or `Skip`.
+
+[Exact strings](#exact-strings), [Searching text](#searching-text) and
+[Parsed string queries](#parsed-string-queries) have the details.
 
 ### Exact strings
 
@@ -386,11 +408,6 @@ var found = provider.AsQueryable<Article>()
   characters than the edits it is allowed. `PhrasePrefixMatch` looks up
   every indexed word with the prefix, so a one-letter prefix is slow on a
   large index.
-
-`Search(predicate)` is a `Where` that only Lucene runs. Where the
-condition could only be applied to loaded rows, as in
-`query.Take(10).Search(...)`, it throws `NotSupportedException` instead
-of comparing values the way C# does.
 
 ### Collection Contains ("IN" queries)
 
@@ -625,7 +642,7 @@ or on the value as written when the field has `DocValues`.
 ### Parsed string queries
 
 For cases where you need raw Lucene query syntax — wildcards,
-fuzzy search, boosting, range, fielded queries — there are four
+fuzzy search, boosting, range, fielded queries — there are three
 approaches, from simplest to most flexible:
 
 **One-liner** — `AsQueryable<T>(string)` parses the query against the
@@ -635,20 +652,6 @@ type's `DefaultSearchProperty` and returns a filtered `IQueryable<T>`:
 var results = provider.AsQueryable<Article>("kitten* OR dog*").ToList();
 ```
 
-**In a chain** — `.Search(string)` reads the string the same way and adds
-it to any query. Fields are named by property (`Title`, not the Lucene
-field name), and words without one search the default search property:
-
-```csharp
-var results = provider.AsQueryable<Article>()
-    .Where(a => a.WordCount > 500)
-    .Search("Title:lucene AND (kitten* OR dog*)")
-    .ToList();
-```
-
-The string has to be valid query syntax, or it throws `ParseException`.
-For text a user typed, use [`AllMatch` and its siblings](#searching-text).
-
 **Inline in LINQ** — `.Query()` embeds Lucene syntax directly in a
 LINQ expression, composable with other predicates:
 
@@ -656,6 +659,11 @@ LINQ expression, composable with other predicates:
 // Against the default search property
 var results = provider.AsQueryable<Article>()
     .Where(a => a.Query("kitten* OR dog*") && a.WordCount > 500)
+    .ToList();
+
+// Naming the properties
+var results = provider.AsQueryable<Article>()
+    .Where(a => a.Query("Title:lucene AND WordCount:[500 TO *]"))
     .ToList();
 
 // Against a specific property
@@ -668,12 +676,22 @@ var results = provider.AsQueryable<Article>()
 
 ```csharp
 var parser = provider.CreateQueryParser<Article>();
-var query = parser.Parse("title:foo* AND year:[2020 TO 2024]");
+var query = parser.Parse("Title:foo* AND WordCount:[500 TO 2000]");
 var results = provider.AsQueryable<Article>().Where(query).ToList();
 ```
 
-`.Query()` parses with the field's `DefaultParserOperator` and
-`CaseSensitive` settings, and allows a leading wildcard (`*foo`).
+All three read a string the same way:
+
+- Fields are named by property, as written in C# (`Title`, not `title` or
+  the name of the field in the index). Inside `.Query()` the name of a
+  field in the index works too.
+- A term without a name is looked for in the default search property, or
+  in the property `.Query()` is called on. That property's
+  `DefaultParserOperator` is what stands between terms with no operator.
+- A leading wildcard (`*foo`) is allowed, and wildcard, prefix and fuzzy
+  terms keep their case on a case-sensitive field.
+- The string has to be valid syntax, or it throws `ParseException`. For
+  text a user typed, use [`AllMatch` and its siblings](#searching-text).
 
 ### Score and boost
 
