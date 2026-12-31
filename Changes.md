@@ -1,7 +1,8 @@
-# Unreleased: searching for text
+# Unreleased: searching for text, and exact strings
 
 **New**
 - `AllMatch`, `AnyMatch`, `PhraseMatch`, `PhrasePrefixMatch` and `FuzzyMatch` search for plain text, on a string property, a collection of strings, or the document itself (its default search property). The field's analyzer decides what the words are, and nothing in the text is query syntax, so nothing needs escaping. See the README's *Searching text* section.
+- `ExactMatch(value)` is C# string equality, on any stored string property or collection of strings: `x.Name.ExactMatch("Big Dog")` finds `Big Dog`, and not `my big dog` or `big dog`. `==` keeps searching the field for the text. The index finds the candidates and their stored values are compared, inside the search, so counting, paging, sorting, joins, facets and `!` all see the exact matches only. On a `NotAnalyzed` field the index answers alone.
 - `Search(predicate)` is a `Where` that only Lucene runs. After `Take` or `Skip` it throws `NotSupportedException` instead of comparing loaded values.
 - `Boost(...)` can follow `Query(...)` as well as the new methods, also under `!`. Before, it threw.
 

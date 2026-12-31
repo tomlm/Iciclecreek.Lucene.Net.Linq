@@ -4,17 +4,20 @@ using System.Linq.Expressions;
 using Lucene.Net.Analysis;
 using Lucene.Net.Analysis.Core;
 using Lucene.Net.Index;
+using Lucene.Net.Linq.Analysis;
 using Lucene.Net.Linq.Clauses.Expressions;
 using Lucene.Net.Linq.Mapping;
 using Lucene.Net.Linq.Search;
+using Lucene.Net.Linq.Util;
 using Lucene.Net.Search;
 using Lucene.Net.Util;
+using Microsoft.Extensions.Logging;
 
 namespace Lucene.Net.Linq.Transformation.Visitors
 {
     /// <summary>
-    /// Turns <c>AllMatch</c>, <c>AnyMatch</c>, <c>PhraseMatch</c>, <c>PhrasePrefixMatch</c> and
-    /// <c>FuzzyMatch</c> into queries, from the terms the field's analyzer makes of the text.
+    /// Turns <c>AllMatch</c>, <c>AnyMatch</c>, <c>PhraseMatch</c>, <c>PhrasePrefixMatch</c>,
+    /// <c>FuzzyMatch</c> and <c>ExactMatch</c> into queries, from the terms the field's analyzer makes of the text.
     /// No query syntax is involved, so any text can be searched for as it is.
     /// </summary>
     internal class MatchMethodCallVisitor : MethodInfoMatchingVisitor
@@ -22,8 +25,13 @@ namespace Lucene.Net.Linq.Transformation.Visitors
         private static readonly string[] Names =
         {
             nameof(LuceneMethods.AllMatch), nameof(LuceneMethods.AnyMatch), nameof(LuceneMethods.PhraseMatch),
-            nameof(LuceneMethods.PhrasePrefixMatch), nameof(LuceneMethods.FuzzyMatch)
+            nameof(LuceneMethods.PhrasePrefixMatch), nameof(LuceneMethods.FuzzyMatch), nameof(LuceneMethods.ExactMatch)
         };
+
+        /// <summary>Enough words to narrow the documents by, well below the clause limit of a BooleanQuery.</summary>
+        private const int MaxExactWords = 64;
+
+        private static readonly ILogger Log = Logging.CreateLogger<MatchMethodCallVisitor>();
 
         private static readonly Analyzer Verbatim = new KeywordAnalyzer();
 
@@ -50,7 +58,14 @@ namespace Lucene.Net.Linq.Transformation.Visitors
             var text = SearchTarget.Evaluate<string>(expression.Arguments[1]);
             var option = expression.Arguments.Count > 2 ? SearchTarget.Evaluate<int>(expression.Arguments[2]) : (int?) null;
 
-            if (string.IsNullOrEmpty(text))
+            var exact = name == nameof(LuceneMethods.ExactMatch);
+
+            if (exact && text == null)
+            {
+                throw new ArgumentNullException("value", "ExactMatch() requires a value. To find documents without one, use == null.");
+            }
+
+            if (!exact && string.IsNullOrEmpty(text))
             {
                 throw new ArgumentException(name + "() requires a non-null, non-empty text.", nameof(text));
             }
@@ -69,7 +84,7 @@ namespace Lucene.Net.Linq.Transformation.Visitors
 
             // An untokenized field holds its values as written even when the provider has an analyzer of its own.
             var fieldAnalyzer = mapping != null && mapping.IsVerbatim ? Verbatim : analyzer;
-            var query = CreateQuery(name, target.FieldName, text, option, fieldAnalyzer) ?? new BooleanQuery();
+            var query = exact ? CreateExactQuery(target, mapping, text, fieldAnalyzer) : CreateQuery(name, target.FieldName, text, option, fieldAnalyzer) ?? new BooleanQuery();
 
             query.Boost *= target.Boost;
 
@@ -102,6 +117,60 @@ namespace Lucene.Net.Linq.Transformation.Visitors
                 default:
                     throw new NotSupportedException("Method " + name + " is not supported.");
             }
+        }
+
+        private static Query CreateExactQuery(SearchTarget target, ITextSearchMapping mapping, string value, Analyzer analyzer)
+        {
+            if (mapping == null)
+            {
+                throw new NotSupportedException("ExactMatch() cannot compare " + target.PropertyName + ": its custom mapping does not say how values are stored.");
+            }
+
+            var field = target.FieldName;
+
+            if (!mapping.IsConverted && IndexesValuesAsWritten(field, analyzer))
+            {
+                return new ConstantScoreQuery(new TermQuery(new Term(field, value)));
+            }
+
+            if (!mapping.IsStored)
+            {
+                throw new NotSupportedException(
+                    "ExactMatch() cannot compare " + target.PropertyName + ": its values are not stored, and the index holds only what the analyzer made of them. " +
+                    "Store the field, or index it with IndexMode.NotAnalyzed.");
+            }
+
+            return new ConstantScoreQuery(new ExactValueFilter(FindCandidates(target, mapping, value, analyzer), field, value, mapping));
+        }
+
+        private static bool IndexesValuesAsWritten(string field, Analyzer analyzer)
+        {
+            while (analyzer is PerFieldAnalyzer perField) analyzer = perField[field];
+
+            // The exact type: a subclass could change the terms.
+            return analyzer != null && analyzer.GetType() == typeof(KeywordAnalyzer);
+        }
+
+        /// <summary>
+        /// A query that finds every document holding <paramref name="value"/>, and as few others as it can.
+        /// The same text gives the same terms, so such a document has all of them.
+        /// </summary>
+        private static Query FindCandidates(SearchTarget target, ITextSearchMapping mapping, string value, Analyzer analyzer)
+        {
+            // What a converter reads from the index as this value need not be the text it writes for it.
+            var terms = mapping.IsConverted
+                ? new string[0]
+                : AnalyzedPosition.Analyze(analyzer, target.FieldName, value).SelectMany(p => p.Terms).Distinct().Take(MaxExactWords).ToArray();
+
+            if (terms.Length == 0)
+            {
+                Log.LogWarning("ExactMatch on {Property}: the index has no terms for the value, so the stored value of every document is compared.", target.PropertyName);
+                return new MatchAllDocsQuery();
+            }
+
+            var all = new BooleanQuery(true);
+            foreach (var term in terms) all.Add(new TermQuery(new Term(target.FieldName, term)), Occur.MUST);
+            return all;
         }
 
         private static Query CreateFuzzyQuery(string field, string text, int maxEdits, Analyzer analyzer)

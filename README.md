@@ -313,6 +313,7 @@ at translation time with a clear message.
 | `Any()` / `Any(predicate)` | `TotalHits > 0` |
 | `Count()` / `LongCount()` | `TotalHits` |
 | `Min` / `Max` | `Sort` ascending/descending + `Take(1)` |
+| `Where(d => d.Field.ExactMatch("Big Dog"))` | The whole value, as C# compares strings |
 | `Where(d => d.Field.AllMatch("big dog"))` | Every word, in any order |
 | `Where(d => d.Field.AnyMatch("big dog"))` | At least one of the words |
 | `Where(d => d.Field.PhraseMatch("big dog"))` | `PhraseQuery`: the words together and in order; `PhraseMatch("big dog", 2)` allows a slop |
@@ -324,6 +325,35 @@ at translation time with a clear message.
 | `Where(d => d.Field.Similar("text"))` | `VectorQuery` on field (KNN or cosine similarity) |
 | `Where(d => d.Similar("text"))` | `VectorQuery` on default search property |
 | `Select(d => new { ... })` | Document projection (read only the fields you reference) |
+
+### Exact strings
+
+`==` searches the field for a text, by the field's analyzer: it ignores
+case on a default field, and on a tokenized field it finds the words
+anywhere in the value. `ExactMatch` is string equality on any field:
+
+```csharp
+// "Big Dog" only; not "big dog", "my big dog" or "Big Dog!"
+var found = articles.Where(a => a.Title.ExactMatch("Big Dog")).ToList();
+
+// One of the values is exactly this
+var tagged = articles.Where(a => a.Tags.ExactMatch("C#")).ToList();
+```
+
+- On a field indexed as written (`NotAnalyzed`, or `CaseSensitive`
+  without an analyzer) it is a `TermQuery`. For a property that is mostly
+  compared exactly, this is the fastest mapping.
+- On any other field the index finds the documents that hold every word
+  of the value, and the stored value of each is read and compared. This
+  happens inside the search, so `Count`, `Skip`, `Take`, `OrderBy`, joins,
+  facets and `!` see the exact matches only. The field has to be stored,
+  or it throws `NotSupportedException`.
+- When the index has no word of the value (it is empty, or only stop
+  words), or the property has a converter, the stored value of every
+  document is compared, and a warning is logged. That is slow on a large
+  index.
+- A null property does not match. A null value throws
+  `ArgumentNullException`; use `== null` for that.
 
 ### Searching text
 

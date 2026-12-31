@@ -293,6 +293,14 @@ namespace Lucene.Net.Linq.Mapping
 
         bool ITextSearchMapping.IsVerbatim => index == IndexMode.NotAnalyzed || index == IndexMode.NotAnalyzedNoNorms;
 
+        bool ITextSearchMapping.IsStored => store == StoreMode.Yes;
+
+        bool ITextSearchMapping.IsCollection => propertyInfo.PropertyType != typeof(string);
+
+        bool ITextSearchMapping.IsConverted => converter != null;
+
+        string ITextSearchMapping.ReadValue(IIndexableField field) => ConvertFieldValue(field) as string;
+
         Operator ITextSearchMapping.DefaultParserOperator => DefaultParseOperator;
 
         Query IEqualityQueryMapping.CreateEqualityQuery(string text) => CreateEqualityQuery(text);

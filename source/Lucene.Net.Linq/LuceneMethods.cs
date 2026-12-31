@@ -551,6 +551,39 @@ namespace Lucene.Net.Linq
             throw new InvalidOperationException(UnreachableCode);
         }
 
+        /// <summary>
+        /// Matches when the property is exactly <paramref name="value"/>: the whole string, every character,
+        /// compared by ordinal, whatever the field's analyzer. Where <c>==</c> searches the field for a text,
+        /// this is string equality.
+        /// </summary>
+        /// <remarks>
+        /// On a field indexed as written (<c>NotAnalyzed</c>, or <c>CaseSensitive</c> without an analyzer) the index
+        /// answers alone. On any other field the index finds the documents that hold every word of the value and
+        /// the stored value of each is read and compared, so the field has to be stored. A value without any word
+        /// (empty, or only stop words) means comparing every document.
+        /// </remarks>
+        /// <param name="property">The string property to compare. When it is null, it does not match.</param>
+        /// <param name="value">The value to compare with, not null. For null, use <c>== null</c>.</param>
+        public static bool ExactMatch(this string property, string value)
+        {
+            if (value == null) throw new ArgumentNullException(nameof(value));
+
+            return string.Equals(property, value, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// Matches when one of the collection's values is exactly <paramref name="value"/>.
+        /// </summary>
+        /// <remarks><inheritdoc cref="ExactMatch(string, string)" path="/remarks/node()"/></remarks>
+        /// <param name="property">The collection property to look in. When it is null, it does not match.</param>
+        /// <param name="value">The value to look for, not null.</param>
+        public static bool ExactMatch(this IEnumerable<string> property, string value)
+        {
+            if (value == null) throw new ArgumentNullException(nameof(value));
+
+            return property != null && property.Any(item => string.Equals(item, value, StringComparison.Ordinal));
+        }
+
         internal static bool Matches<T>(Query query, T item)
         {
             throw new InvalidOperationException(UnreachableCode);

@@ -67,6 +67,10 @@ namespace Lucene.Net.Linq.Mapping
         Query IEqualityQueryMapping.CreateEqualityQuery(string text) => (inner as IEqualityQueryMapping)?.CreateEqualityQuery(text);
         bool ITextSearchMapping.IsSearchableText => (inner as ITextSearchMapping)?.IsSearchableText ?? false;
         bool ITextSearchMapping.IsVerbatim => (inner as ITextSearchMapping)?.IsVerbatim ?? false;
+        bool ITextSearchMapping.IsStored => (inner as ITextSearchMapping)?.IsStored ?? false;
+        bool ITextSearchMapping.IsCollection => (inner as ITextSearchMapping)?.IsCollection ?? false;
+        bool ITextSearchMapping.IsConverted => (inner as ITextSearchMapping)?.IsConverted ?? true;
+        string ITextSearchMapping.ReadValue(Lucene.Net.Index.IIndexableField field) => (inner as ITextSearchMapping)?.ReadValue(field);
         bool ITextSearchMapping.CaseSensitive => (inner as ITextSearchMapping)?.CaseSensitive ?? false;
         Lucene.Net.QueryParsers.Classic.Operator ITextSearchMapping.DefaultParserOperator => (inner as ITextSearchMapping)?.DefaultParserOperator ?? Lucene.Net.QueryParsers.Classic.Operator.OR;
         public Query CreateRangeQuery(object lowerBound, object upperBound, RangeType lowerRange, RangeType upperRange)
