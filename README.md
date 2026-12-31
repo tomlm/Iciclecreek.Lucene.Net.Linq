@@ -665,19 +665,19 @@ var results = provider.AsQueryable<Article>().Where(query).ToList();
 ```csharp
 // The best matches come first without any OrderBy.
 var top = documents
-    .WhereParseQuery("body:lucene")
+    .Where(d => d.Body.Query("lucene"))
     .Take(10);
 
 // To combine relevance with another key, use OrderBy, not OrderByDescending.
 var topThenNewest = documents
-    .WhereParseQuery("body:lucene")
+    .Where(d => d.Body.Query("lucene"))
     .OrderBy(d => d.Score())
     .ThenByDescending(d => d.Published)
     .Take(10);
 
 // Per-query boost. Boost expressions can use document fields.
 var boosted = documents
-    .WhereParseQuery("body:lucene")
+    .Where(d => d.Body.Query("lucene"))
     .Boost(d => d.WordCount / 100.0f);
 ```
 
